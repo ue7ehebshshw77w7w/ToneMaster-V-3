@@ -16,7 +16,7 @@ These functions are starter implementation files for the Lovable/Supabase projec
 - admin-licence-action
 - admin-pack-entitlement
 - admin-publish-pack
-- admin-publish-release
+- admin-dashboard\n- admin-publish-release
 
 Shared helpers are in _shared/. Supabase JWT verification is configured in config.toml. The PayPal webhook has verify_jwt=false only because PayPal cannot send a Supabase user token; the function verifies PayPal's webhook signature itself.
 
@@ -60,7 +60,7 @@ A server-side revoke cannot instantly invalidate a key on a fully offline phone.
 
 ## Deploy and test
 After Lovable connects the Supabase project:
-1. Apply migrations 001 through 008 in order.
+1. Apply migrations 001 through 009 in order.
 2. Configure all server environment values.
 3. Deploy each function listed above.
 4. Verify auth and RLS with separate customer accounts and the owner account.
@@ -80,3 +80,6 @@ Migration 007 creates immutable receipt snapshots after a payment transitions to
 
 ## Support conversation history
 Migration 008 creates the first conversation message from each ticket's original message and backfills existing tickets. The customer and admin portal should read tm_support_messages in chronological order; do not display the ticket.message separately as a second copy.
+
+## Admin dashboard metrics
+Migration 009 adds a security-definer aggregate function that is executable only by service_role and independently verifies the actor's admin role. The admin-dashboard Edge Function also checks the authenticated user before calling it. The browser must call the Edge Function, never the SQL RPC directly.
