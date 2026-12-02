@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                     repeat(4) { add(InstrumentLayerSettings.getSlotGain(this@MainActivity, it)) }
                 } }
                 var importingSlot by remember { mutableIntStateOf(0) }
-                var page by remember { mutableStateOf("KEYBOARD") }
+                var page by remember { mutableStateOf(if (NativeLibraryInstaller.isInstalled(this@MainActivity)) "KEYBOARD" else "LIBRARY") }
                 var octave by remember { mutableIntStateOf(3) }
                 var sustain by remember { mutableStateOf(false) }
                 var modulation by remember { mutableFloatStateOf(0f) }
@@ -152,7 +152,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ", "STUDIO", "LIBRARY", "LICENCE", "ACCOUNT").forEach { item ->
-                            Button(onClick = { page = item }, shape = RoundedCornerShape(12.dp),
+                            Button(onClick = { page = if (!NativeLibraryInstaller.isInstalled(this@MainActivity) && item !in listOf("LIBRARY", "ACCOUNT")) "LIBRARY" else item }, shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = if (page == item) Color(0xFF176B9B) else Color(0xFF182337)),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
                                 Text(item, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -387,7 +387,7 @@ class MainActivity : ComponentActivity() {
                             NativeStudioPage(this@MainActivity) { message -> status = message }
                         }
                         "LIBRARY" -> {
-                            NativeLibraryPage(this@MainActivity) { message -> status = message }
+                            NativeLibrarySetupPage(this@MainActivity, ioExecutor, onReady = { page = "KEYBOARD" }, onAccount = { page = "ACCOUNT" })
                         }
                         "LICENCE" -> {
                             NativeLicencePage(this@MainActivity) { message -> status = message }
