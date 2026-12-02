@@ -251,18 +251,55 @@ object NativeLibraryInstaller {
             }
         }
         if (kind.contains("beat")) {
-            val beatRoot = File(destination.parentFile, "beats")
-            beatRoot.mkdirs()
-            destination.walkTopDown().filter { it.isFile && it.extension.equals("wav", true) }.forEach { file ->
-                val lower = file.name.lowercase()
-                val pad = Regex("(?:pad|loop)[_ -]?(\\d{1,2})").find(lower)?.groupValues?.get(1)?.toIntOrNull()
-                val target = when {
-                    lower.contains("main_loop") || lower == "loop.wav" -> File(beatRoot, "main_loop.wav")
-                    pad != null && pad in 1..20 -> File(beatRoot, "pad_${pad.toString().padStart(2, '0')}.wav")
-                    else -> File(beatRoot, file.name)
+            val beatRoot = File(destination.parentFile, "beats").apply { mkdirs() }
+            val bankDirectoriesReplaced = mutableSetOf<String>()
+            val percussionFiles = destination.walkTopDown()
+                .filter { it.isFile && it.extension.equals("wav", true) &&
+                    it.relativeTo(destination).invariantSeparatorsPath.startsWith("percussion_fx/") }
+                .sortedBy { it.name.lowercase() }
+                .toList()
+
+            if (percussionFiles.isNotEmpty()) {
+                (1..20).forEach { pad -> File(beatRoot, "pad_" + pad.toString().padStart(2, '0') + ".wav").delete() }
+                val padCatalog = org.json.JSONArray()
+                percussionFiles.take(20).forEachIndexed { index, source ->
+                    val padNumber = index + 1
+                    val target = File(beatRoot, "pad_" + padNumber.toString().padStart(2, '0') + ".wav")
+                    source.copyTo(target, overwrite = true)
+                    padCatalog.put(JSONObject().put("pad", padNumber).put("name", source.nameWithoutExtension))
                 }
-                file.copyTo(target, overwrite = true)
+                File(beatRoot, "pad_catalog.json").writeText(padCatalog.toString(2))
             }
+
+            destination.walkTopDown().filter { it.isFile && it.extension.equals("wav", true) }.forEach { file ->
+                val relative = file.relativeTo(destination).invariantSeparatorsPath
+                if (relative.startsWith("percussion_fx/") || relative.startsWith("reference_samples/")) return@forEach
+                var parts = relative.split('/').filter { it.isNotBlank() }
+                if (parts.firstOrNull() == "beats") parts = parts.drop(1)
+                if (parts.isEmpty()) return@forEach
+                val baseName = parts.last()
+                val loopNumber = Regex("^(?:loop[_ -]?)?(\\d{1,2})\\.wav$", RegexOption.IGNORE_CASE)
+                    .find(baseName)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..15 }
+                if (loopNumber != null && parts.size >= 2) {
+                    val bankRelative = parts.dropLast(1).joinToString("/")
+                    if (bankRelative.isBlank()) return@forEach
+                    if (bankDirectoriesReplaced.add(bankRelative)) File(beatRoot, bankRelative).deleteRecursively()
+                    val bankDirectory = File(beatRoot, bankRelative).apply { mkdirs() }
+                    file.copyTo(File(bankDirectory, "loop_" + loopNumber + ".wav"), overwrite = true)
+                } else if (parts.size == 1) {
+                    val lower = baseName.lowercase()
+                    val pad = Regex("^pad[_ -]?(\\d{1,2})\\.wav$", RegexOption.IGNORE_CASE)
+                        .find(baseName)?.groupValues?.get(1)?.toIntOrNull()
+                    val target = when {
+                        lower == "main_loop.wav" || lower == "loop.wav" -> File(beatRoot, "main_loop.wav")
+                        pad != null && pad in 1..20 -> File(beatRoot, "pad_" + pad.toString().padStart(2, '0') + ".wav")
+                        else -> null
+                    }
+                    target?.let { file.copyTo(it, overwrite = true) }
+                }
+            }
+            val indexFile = File(destination, "beats/index.csv")
+            if (indexFile.isFile) indexFile.copyTo(File(beatRoot, "bank_index.csv"), overwrite = true)
         }
     }
 
