@@ -67,7 +67,8 @@ private fun StatusPanel(title: String, value: String) {
 
 @Composable
 private fun PianoKeyboard(modifier: Modifier = Modifier) {
-    val whiteNotes = (0 until 14).map { 60 + it + (it / 7) }
+    val whiteSemitones = listOf(0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23)
+    val whiteNotes = whiteSemitones.map { 60 + it }
     val blackOffsets = listOf(0.68f, 1.68f, 3.68f, 4.68f, 5.68f, 7.68f, 8.68f, 10.68f, 11.68f, 12.68f)
     val blackNotes = listOf(61, 63, 66, 68, 70, 73, 75, 78, 80, 82)
     BoxWithConstraints(modifier) {
