@@ -24,11 +24,15 @@ function hex(bytes: Uint8Array): string {
 
 async function signNativePayload(payloadBytes: Uint8Array): Promise<Uint8Array> {
   const privateBytes = decodeBase64(requireEnvironment("TONEMASTER_ED25519_PRIVATE_KEY"));
-  const privateKey = await crypto.subtle.importKey("pkcs8", privateBytes, { name: "Ed25519" }, false, ["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, payloadBytes));
+  const privateBuffer = privateBytes.slice().buffer as ArrayBuffer;
+  const payloadBuffer = payloadBytes.slice().buffer as ArrayBuffer;
+  const privateKey = await crypto.subtle.importKey("pkcs8", privateBuffer, { name: "Ed25519" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, payloadBuffer));
   const publicRaw = decodeBase64(NATIVE_PUBLIC_KEY);
-  const publicKey = await crypto.subtle.importKey("spki", new Uint8Array([...ED25519_SPKI_PREFIX, ...publicRaw]), { name: "Ed25519" }, false, ["verify"]);
-  const matchesNativeApp = await crypto.subtle.verify("Ed25519", publicKey, signature, payloadBytes);
+  const publicBuffer = new Uint8Array([...ED25519_SPKI_PREFIX, ...publicRaw]).buffer as ArrayBuffer;
+  const publicKey = await crypto.subtle.importKey("spki", publicBuffer, { name: "Ed25519" }, false, ["verify"]);
+  const signatureBuffer = signature.slice().buffer as ArrayBuffer;
+  const matchesNativeApp = await crypto.subtle.verify("Ed25519", publicKey, signatureBuffer, payloadBuffer);
   if (!matchesNativeApp) throw new Error("Configured signing key does not match native verifier.");
   return signature;
 }
