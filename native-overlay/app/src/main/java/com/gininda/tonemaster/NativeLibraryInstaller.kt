@@ -69,7 +69,7 @@ object NativeLibraryInstaller {
                 if (archive.length() > MAX_ARCHIVE || sha256(archive) != sha) throw IllegalStateException("$title failed its integrity check. Please retry.")
                 val destination = File(staging, id)
                 extract(archive, destination, kind)
-                if (kind.contains("tone")) {
+                if ((kind.contains("tone") || kind.contains("instrument"))) {
                     val instrumentRoot = File(context.filesDir, "instruments")
                     instrumentRoot.mkdirs()
                     val installedTone = File(instrumentRoot, id)
@@ -172,7 +172,7 @@ object NativeLibraryInstaller {
                             out.write(buffer, 0, n)
                         }
                     }
-                    if (output.extension.equals("wav", true) && kind.contains("tone")) {
+                    if (output.extension.equals("wav", true) && (kind.contains("tone") || kind.contains("instrument"))) {
                         val encrypted = File(output.parentFile, output.name + ".tmenc")
                         if (!NativeSecureStorage.encryptFile(temp, encrypted)) throw IllegalStateException("Could not protect an instrument sample")
                         temp.delete()
@@ -184,7 +184,7 @@ object NativeLibraryInstaller {
                 zip.closeEntry()
             }
         }
-        if (kind.contains("tone")) {
+        if ((kind.contains("tone") || kind.contains("instrument"))) {
             val manifest = File(destination, "manifest.json")
             if (manifest.isFile && manifest.length() <= 256 * 1024) {
                 val json = JSONObject(manifest.readText())
