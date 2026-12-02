@@ -49,6 +49,13 @@ jobs:
           echo '--- AndroidManifest.xml ---'
           cat app/src/main/AndroidManifest.xml
 
+      - name: Upload extracted Android source for implementation
+        uses: actions/upload-artifact@v4
+        with:
+          name: ToneMaster-source-snapshot
+          path: _project/ToneMaster-V3/app/src/**
+          if-no-files-found: error
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
