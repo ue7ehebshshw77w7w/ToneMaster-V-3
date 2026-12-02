@@ -148,3 +148,5 @@ jobs:
           if-no-files-found: error
 
 # Re-run Android compile and APK packaging after automatic purchase unlock integration.
+
+# CI validation trigger: verify the current native offline integration branch.
