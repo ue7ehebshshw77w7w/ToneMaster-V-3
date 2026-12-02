@@ -1,0 +1,67 @@
+package com.gininda.tonemaster
+
+import android.content.Context
+import android.net.Uri
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipInputStream
+
+/** Safely imports user beat WAVs and numbered loop ZIPs into persistent app-private storage. */
+object NativeBeatImporter {
+    data class Result(val imported: Int, val rejected: Int, val files: List<File>)
+
+    fun import(context: Context, uris: List<Uri>): Result {
+        val root = File(context.filesDir, "beats").apply { mkdirs() }
+        val output = mutableListOf<File>()
+        var rejected = 0
+        uris.forEachIndexed { index, uri ->
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "beat_$index"
+            try {
+                val stream = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("No input")
+                stream.use { input ->
+                    if (name.endsWith(".zip", true)) {
+                        ZipInputStream(input).use { zip ->
+                            while (true) {
+                                val entry = zip.nextEntry ?: break
+                                try {
+                                    if (!entry.isDirectory && entry.name.endsWith(".wav", true)) {
+                                        val base = entry.name.substringAfterLast('/').substringAfterLast('\\')
+                                        val loopNo = Regex("^(\\d+)").find(base)?.groupValues?.get(1)?.toIntOrNull()
+                                        if (loopNo != null && loopNo in 1..128) {
+                                            val folderName = entry.name.substringBeforeLast('/', "Loops").substringAfterLast('/')
+                                                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                            val dir = File(root, folderName).apply { mkdirs() }
+                                            val dest = File(dir, "loop_${loopNo}.wav")
+                                            FileOutputStream(dest).use { out ->
+                                                val buf = ByteArray(32 * 1024); var total = 0L
+                                                while (true) {
+                                                    val n = zip.read(buf); if (n < 0) break
+                                                    total += n; if (total > 256L * 1024 * 1024) throw IllegalArgumentException("Loop too large")
+                                                    out.write(buf, 0, n)
+                                                }
+                                            }
+                                            if (isWave(dest)) output += dest else { dest.delete(); rejected++ }
+                                        } else rejected++
+                                    }
+                                } finally { zip.closeEntry() }
+                            }
+                        }
+                    } else if (name.endsWith(".wav", true)) {
+                        val dest = File(root, "beat_${System.currentTimeMillis()}_$index.wav")
+                        FileOutputStream(dest).use { input.copyTo(it) }
+                        if (isWave(dest)) output += dest else { dest.delete(); rejected++ }
+                    } else rejected++
+                }
+            } catch (_: Exception) { rejected++ }
+        }
+        return Result(output.size, rejected, output)
+    }
+
+    private fun isWave(file: File): Boolean = try {
+        file.inputStream().use { input ->
+            val h = ByteArray(12); input.read(h) == 12 &&
+                String(h, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                String(h, 8, 4, Charsets.US_ASCII) == "WAVE"
+        }
+    } catch (_: Exception) { false }
+}
