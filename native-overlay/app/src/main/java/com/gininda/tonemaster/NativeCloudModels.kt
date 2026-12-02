@@ -24,6 +24,43 @@ object NativeCloudRoutes {
     const val SUPPORT_REPLY = "functions/v1/support-reply"
 }
 
+data class NativeCloudAuthUser(
+    val id: String,
+    val email: String,
+    val emailVerified: Boolean
+)
+
+data class NativeCloudProfile(
+    val userId: String,
+    val displayName: String,
+    val phone: String?,
+    val role: String = "customer"
+)
+
+data class NativeCloudPayment(
+    val id: String,
+    val providerOrderId: String?,
+    val amountMinor: Int,
+    val currency: String,
+    val status: String,
+    val createdAt: String,
+    val completedAt: String?
+)
+
+data class NativeCloudRegisteredDevice(
+    val id: String,
+    val deviceCode: String,
+    val platform: String,
+    val appVersion: String?,
+    val lastSeenAt: String,
+    val revoked: Boolean
+)
+
+data class NativeCloudApiError(
+    val code: String,
+    val message: String
+)
+
 data class NativeCloudDeviceRequest(
     val deviceId: String,
     val platform: String = "android",
