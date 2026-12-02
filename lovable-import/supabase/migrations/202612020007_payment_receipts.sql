@@ -61,3 +61,19 @@ after insert or update of status on public.tm_payments
 for each row execute function public.tm_create_payment_receipt();
 
 -- Receipts are immutable snapshots. No customer insert/update/delete policy exists.
+
+-- Backfill receipts for successful payments recorded before this migration.
+insert into public.tm_payment_receipts(
+  payment_id, user_id, receipt_number, product_code, product_name,
+  amount_minor, currency, provider, provider_reference, paid_at
+)
+select p.id, p.user_id,
+  'TM-' || to_char(coalesce(p.completed_at, p.updated_at) at time zone 'UTC', 'YYYYMMDD') || '-' ||
+    lpad(nextval('public.tm_receipt_number_seq')::text, 6, '0'),
+  pr.code, pr.name, p.amount_minor, p.currency, p.provider, p.provider_capture_id,
+  coalesce(p.completed_at, p.updated_at)
+from public.tm_payments p
+join public.tm_products pr on pr.id = p.product_id
+where p.status = 'completed'
+  and not exists (select 1 from public.tm_payment_receipts r where r.payment_id = p.id)
+on conflict (payment_id) do nothing;
