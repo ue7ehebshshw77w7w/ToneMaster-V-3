@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val releaseStoreFile = System.getenv("TM_RELEASE_STORE_FILE")
+val hasProductionSigning = !releaseStoreFile.isNullOrBlank()
+
 android {
     namespace = "com.gininda.tonemaster"
     compileSdk = 35
@@ -35,11 +38,22 @@ android {
         prefab = true
     }
 
-    // This is an installable sideload build signed with Android's debug key.
-    // Replace with a private release keystore before Play Store distribution.
+    signingConfigs {
+        create("production") {
+            if (hasProductionSigning) {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = System.getenv("TM_RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("TM_RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("TM_RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
+    // Debug signing is a fallback for CI test builds only. Configure TM_RELEASE_*
+    // secrets to produce an installable production-signed release.
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasProductionSigning) signingConfigs.getByName("production") else signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }
