@@ -39,6 +39,13 @@ object NativeEngine {
     fun setChannelInstrumentMask(channel: Int, mask: Int) {
         if (loaded && channel in 0..15 && mask in 0..15) nativeSetChannelInstrumentMask(channel, mask)
     }
+    /** Plays all selected instrument slots together for notes on this MIDI channel. */
+    fun setChannelInstrumentSlots(channel: Int, vararg slots: Int) {
+        val mask = slots.filter { it in 0..3 }.distinct().fold(0) { value, slot -> value or (1 shl slot) }
+        if (loaded && channel in 0..15 && mask != 0) nativeSetChannelInstrumentMask(channel, mask)
+    }
+    /** Convenience routing for the on-screen keyboard, which uses MIDI channel 0. */
+    fun setKeyboardInstrumentSlots(vararg slots: Int) = setChannelInstrumentSlots(0, *slots)
     fun setInstrumentGain(slot: Int, gain: Float) {
         if (loaded && slot in 0..3 && gain.isFinite()) nativeSetInstrumentGain(slot, gain.coerceIn(0f, 1f))
     }

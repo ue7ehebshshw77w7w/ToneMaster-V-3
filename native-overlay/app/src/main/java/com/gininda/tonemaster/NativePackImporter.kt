@@ -23,7 +23,7 @@ import java.util.zip.ZipInputStream
  * manifest.json:
  * {
  *   "formatVersion": 1,
- *   "instrument": { "name": "Example Piano" },
+ *   "instrument": { "name": "Example Piano", "slot": 0 },
  *   "samples": [
  *     { "file": "samples/C3.wav", "midiNote": 48 },
  *     { "file": "samples/C4.wav", "midiNote": 60 }
