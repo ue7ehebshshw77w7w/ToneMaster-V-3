@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
+import java.io.BufferedInputStream
 import java.util.zip.ZipInputStream
 
 /** Safely imports user beat WAVs and numbered loop ZIPs into persistent app-private storage. */
@@ -18,8 +19,14 @@ object NativeBeatImporter {
             val name = uri.lastPathSegment?.substringAfterLast('/') ?: "beat_$index"
             try {
                 val stream = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("No input")
-                stream.use { input ->
-                    if (name.endsWith(".zip", true)) {
+                stream.use { source ->
+                    val input = BufferedInputStream(source)
+                    input.mark(8)
+                    val signature = ByteArray(4)
+                    val sigRead = input.read(signature)
+                    input.reset()
+                    val isZip = sigRead == 4 && signature[0] == 0x50.toByte() && signature[1] == 0x4b.toByte()
+                    if (isZip) {
                         ZipInputStream(input).use { zip ->
                             while (true) {
                                 val entry = zip.nextEntry ?: break
