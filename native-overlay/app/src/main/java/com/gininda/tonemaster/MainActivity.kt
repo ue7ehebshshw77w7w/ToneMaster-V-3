@@ -266,7 +266,10 @@ class MainActivity : ComponentActivity() {
                                         Text(if (loopPlaying) "STOP LOOP" else "PLAY LOOP", fontSize = 10.sp)
                                     }
                                 }
-                                NativeBeatBankPanel(this@MainActivity) { loopFile ->
+                                NativeBeatBankPanel(this@MainActivity, onBpmChange = { bpm ->
+                                    sequenceBpm = bpm
+                                    sequencePrefs.edit().putInt("bpm", bpm).apply()
+                                }) { loopFile ->
                                     loopPlaying = false
                                     NativeEngine.setLoopPlaying(false)
                                     loopLoaded = false
