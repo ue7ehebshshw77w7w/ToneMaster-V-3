@@ -25,7 +25,7 @@ std::atomic<float> gTremoloDepth{0.0f};
 std::atomic<float> gMasterLevel{0.85f};
 std::atomic<float> gPitchBendSemitones{0.0f};
 std::atomic<float> gModWheelAmount{0.0f};
-std::atomic<bool> gSustain{false};
+std::array<std::atomic<bool>, 16> gSustain{};
 
 uint16_t u16(const unsigned char* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
 uint32_t u32(const unsigned char* p) { return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24); }
@@ -73,6 +73,7 @@ std::unique_ptr<Sample> readPcm16Wav(const char* path) {
 
 struct Voice {
     int midi = -1;
+    int channel = 0;
     float frequency = 0.0f;
     float velocity = 0.0f;
     bool gate = false;
@@ -84,8 +85,8 @@ struct Voice {
     float phase = 0.0f;
     float envelope = 0.0f;
 };
-enum class CommandType : int { NoteOn = 1, NoteOff = 2, PadTrigger = 3, LoopStart = 4, LoopStop = 5 };
-struct AudioCommand { CommandType type; int midi; int velocity; };
+enum class CommandType : int { NoteOn = 1, NoteOff = 2, PadTrigger = 3, LoopStart = 4, LoopStop = 5, Sustain = 6 };
+struct AudioCommand { CommandType type; int midi; int velocity; int channel = 0; };
 class CommandQueue {
     static constexpr size_t kCapacity = 256;
     struct Slot { std::atomic<size_t> sequence{0}; AudioCommand command{}; };
@@ -134,12 +135,14 @@ public:
     double loopPosition = 0.0;
     bool loopPlaying = false;
 
-    void startVoice(int midi, int velocity) {
+    void startVoice(int midi, int velocity, int channel) {
+        if (channel < 0 || channel > 15) return;
         Voice* selected = nullptr;
-        for (auto& voice : voices) if (voice.midi == midi) { selected = &voice; break; }
+        for (auto& voice : voices) if (voice.midi == midi && voice.channel == channel) { selected = &voice; break; }
         if (!selected) for (auto& voice : voices) if (!voice.gate) { selected = &voice; break; }
         if (!selected) selected = &voices[nextVoice.fetch_add(1, std::memory_order_relaxed) % kVoiceCount];
         selected->midi = midi;
+        selected->channel = channel;
         selected->frequency = 440.0f * std::pow(2.0f, (static_cast<float>(midi) - 69.0f) / 12.0f);
         selected->velocity = std::clamp(static_cast<float>(velocity) / 127.0f, 0.0f, 1.0f);
         selected->sample = (midi >= 0 && midi < 128) ? gSampleLookup[midi].load(std::memory_order_acquire) : nullptr;
@@ -159,13 +162,34 @@ public:
         selected->keyDown = true;
         selected->gate = true;
     }
-    void releaseVoice(int midi) { for (auto& voice : voices) if (voice.midi == midi) { voice.keyDown = false; if (!gSustain.load(std::memory_order_relaxed)) voice.gate = false; } }
-    void setSustain(bool enabled) { gSustain.store(enabled, std::memory_order_relaxed); if (!enabled) for (auto& voice : voices) if (!voice.keyDown) voice.gate = false; }
+    void releaseVoice(int midi, int channel) {
+        if (channel < 0 || channel > 15) return;
+        for (auto& voice : voices) {
+            if (voice.midi == midi && voice.channel == channel) {
+                voice.keyDown = false;
+                if (!gSustain[channel].load(std::memory_order_relaxed)) voice.gate = false;
+            }
+        }
+    }
+    void applySustain(int channel, bool enabled) {
+        if (channel < 0 || channel > 15) return;
+        gSustain[channel].store(enabled, std::memory_order_relaxed);
+        if (!enabled) for (auto& voice : voices) {
+            if (voice.channel == channel && !voice.keyDown) voice.gate = false;
+        }
+    }
+    void setSustain(int channel, bool enabled) {
+        if (channel >= 0 && channel <= 15) commands.push({CommandType::Sustain, 0, enabled ? 1 : 0, channel});
+    }
+    void setSustainAll(bool enabled) {
+        for (int channel = 0; channel < 16; ++channel) setSustain(channel, enabled);
+    }
     void drainCommands() {
         AudioCommand command{};
         while (commands.pop(command)) {
-            if (command.type == CommandType::NoteOn) startVoice(command.midi, command.velocity);
-            else if (command.type == CommandType::NoteOff) releaseVoice(command.midi);
+            if (command.type == CommandType::NoteOn) startVoice(command.midi, command.velocity, command.channel);
+            else if (command.type == CommandType::NoteOff) releaseVoice(command.midi, command.channel);
+            else if (command.type == CommandType::Sustain) applySustain(command.channel, command.velocity != 0);
             else if (command.type == CommandType::PadTrigger && command.midi >= 0 && command.midi < 20) { auto& pad = pads[command.midi]; pad.sample = gPadLookup[command.midi].load(std::memory_order_acquire); pad.position = 0.0; pad.playing = pad.sample != nullptr; }
             else if (command.type == CommandType::LoopStart) { loopSample = gLoopLookup.load(std::memory_order_acquire); loopPosition = 0.0; loopPlaying = loopSample != nullptr; }
             else if (command.type == CommandType::LoopStop) { loopPlaying = false; loopPosition = 0.0; }
@@ -244,13 +268,13 @@ public:
         return oboe::DataCallbackResult::Continue;
     }
 
-    void noteOn(int midi, int velocity) {
-        if (midi < 0 || midi > 127) return;
-        commands.push({CommandType::NoteOn, midi, velocity});
+    void noteOn(int midi, int velocity, int channel = 0) {
+        if (midi < 0 || midi > 127 || channel < 0 || channel > 15) return;
+        commands.push({CommandType::NoteOn, midi, velocity, channel});
     }
-    void noteOff(int midi) {
-        if (midi < 0 || midi > 127) return;
-        commands.push({CommandType::NoteOff, midi, 0});
+    void noteOff(int midi, int channel = 0) {
+        if (midi < 0 || midi > 127 || channel < 0 || channel > 15) return;
+        commands.push({CommandType::NoteOff, midi, 0, channel});
     }
     void triggerPad(int pad) { if (pad >= 0 && pad < 20) commands.push({CommandType::PadTrigger, pad, 127}); }
     void setLoopPlaying(bool playing) { commands.push({playing ? CommandType::LoopStart : CommandType::LoopStop, 0, 0}); }
@@ -332,7 +356,18 @@ extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOff(JNIEnv*, jobject, jint midi) {
     std::shared_ptr<ToneCallback> target;
     { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
-    if (target) target->noteOff(midi);
+    if (target) target->noteOff(midi, 0);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOnChannel(JNIEnv*, jobject, jint midi, jint velocity, jint channel) {
+    if (!startEngine()) return;
+    std::shared_ptr<ToneCallback> target;
+    { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
+    if (target) target->noteOn(midi, velocity, channel);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOffChannel(JNIEnv*, jobject, jint midi, jint channel) {
+    std::shared_ptr<ToneCallback> target;
+    { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
+    if (target) target->noteOff(midi, channel);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeStop(JNIEnv*, jobject) {
     std::lock_guard<std::mutex> lock(streamMutex);
@@ -340,10 +375,15 @@ extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine
     callback.reset();
 }
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetSustain(JNIEnv*, jobject, jboolean enabled) {
-    gSustain.store(enabled == JNI_TRUE, std::memory_order_relaxed);
     std::shared_ptr<ToneCallback> target;
     { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
-    if (target) target->setSustain(enabled == JNI_TRUE);
+    if (target) target->setSustainAll(enabled == JNI_TRUE);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetSustainChannel(JNIEnv*, jobject, jint channel, jboolean enabled) {
+    if (channel < 0 || channel > 15) return;
+    std::shared_ptr<ToneCallback> target;
+    { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
+    if (target) target->setSustain(channel, enabled == JNI_TRUE);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetModulation(JNIEnv*, jobject, jfloat vibrato, jfloat tremolo, jfloat master) {
     gVibratoDepth.store(std::clamp(vibrato, 0.0f, 1.0f), std::memory_order_relaxed);

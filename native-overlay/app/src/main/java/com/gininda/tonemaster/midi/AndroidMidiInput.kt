@@ -23,6 +23,7 @@ class AndroidMidiInput(context: Context) : Closeable {
     private val outputPorts = ConcurrentHashMap<String, MidiOutputPort>()
     private val openingPorts = ConcurrentHashMap.newKeySet<String>()
     private val heldNotes = mutableSetOf<Int>()
+    private val sustainedChannels = mutableSetOf<Int>()
     @Volatile private var pitchBendSemitones = 0f
     @Volatile private var modWheel = 0f
     private val noteLock = Any()
@@ -50,21 +51,28 @@ class AndroidMidiInput(context: Context) : Closeable {
                             if (isNoteOn) {
                                 val added = heldNotes.add(channelNote)
                                 val alreadyPlaying = heldNotes.any { it != channelNote && (it and 0x7F) == note }
-                                if (added && !alreadyPlaying) NativeEngine.noteOn(note, d2)
-                                else if (!added) NativeEngine.noteOn(note, d2)
+                                if (added && !alreadyPlaying) NativeEngine.noteOnChannel(note, d2, channel)
+                                else if (!added) NativeEngine.noteOnChannel(note, d2, channel)
                             } else {
                                 heldNotes.remove(channelNote)
-                                if (heldNotes.none { (it and 0x7F) == note }) NativeEngine.noteOff(note)
+                                if (heldNotes.none { (it and 0x7F) == note && (it shr 7) == channel }) {
+                                    NativeEngine.noteOffChannel(note, channel)
+                                }
                             }
                         }
                     } else if (command == 0xB0) {
                         when (d1) {
                             1 -> { modWheel = d2 / 127f; NativeEngine.setPerformanceControls(pitchBendSemitones, modWheel) }
-                            64 -> NativeEngine.setSustain(d2 >= 64)
+                            64 -> synchronized(noteLock) {
+                                val enabled = d2 >= 64
+                                if (enabled) sustainedChannels.add(channel) else sustainedChannels.remove(channel)
+                                NativeEngine.setSustainChannel(channel, enabled)
+                            }
                             120, 123 -> synchronized(noteLock) {
-                                NativeEngine.setSustain(false)
+                                sustainedChannels.remove(channel)
+                                NativeEngine.setSustainChannel(channel, false)
                                 val notes = heldNotes.filter { (it shr 7) == channel }.map { it and 0x7F }.toSet()
-                                notes.forEach(NativeEngine::noteOff)
+                                notes.forEach { NativeEngine.noteOffChannel(it, channel) }
                                 heldNotes.removeAll { (it shr 7) == channel }
                             }
                         }
@@ -129,6 +137,7 @@ class AndroidMidiInput(context: Context) : Closeable {
     private fun closeDevice(id: Int) {
         val prefix = "$id:"
         openingPorts.removeIf { it.startsWith(prefix) }
+        val removedAny = outputPorts.keys.any { it.startsWith(prefix) }
         outputPorts.keys.filter { it.startsWith(prefix) }.forEach { key ->
             outputPorts.remove(key)?.let { port ->
                 try { port.disconnect(receiver) } catch (_: Exception) { }
@@ -136,6 +145,7 @@ class AndroidMidiInput(context: Context) : Closeable {
             }
             opened.remove(key)?.close()
         }
+        if (removedAny) releaseAllHeldNotes()
     }
 
     override fun close() {
@@ -149,11 +159,27 @@ class AndroidMidiInput(context: Context) : Closeable {
             }
             opened.remove(key)?.close()
         }
-        NativeEngine.setSustain(false)
-        synchronized(noteLock) {
-            heldNotes.map { it and 0x7F }.toSet().forEach(NativeEngine::noteOff)
-            heldNotes.clear()
-        }
+        releaseAllHeldNotes()
         openingPorts.clear()
+    }
+
+    /**
+     * The current receiver is shared by connected MIDI output ports, so a device
+     * removal cannot identify which port owned each held note. Clear all held
+     * notes on removal/close rather than risk leaving a stuck note sounding.
+     */
+    private fun releaseAllHeldNotes() {
+        synchronized(noteLock) {
+            val channels = heldNotes.map { it shr 7 }.toSet() + sustainedChannels
+            channels.forEach { channel ->
+                NativeEngine.setSustainChannel(channel, false)
+                heldNotes.filter { (it shr 7) == channel }
+                    .map { it and 0x7F }
+                    .toSet()
+                    .forEach { NativeEngine.noteOffChannel(it, channel) }
+            }
+            heldNotes.clear()
+            sustainedChannels.clear()
+        }
     }
 }

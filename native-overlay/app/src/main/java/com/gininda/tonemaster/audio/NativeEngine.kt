@@ -12,6 +12,9 @@ object NativeEngine {
     external fun nativeTriggerPad(pad: Int)
     external fun nativeNoteOn(midiNote: Int, velocity: Int)
     external fun nativeNoteOff(midiNote: Int)
+    external fun nativeNoteOnChannel(midiNote: Int, velocity: Int, channel: Int)
+    external fun nativeNoteOffChannel(midiNote: Int, channel: Int)
+    external fun nativeSetSustainChannel(channel: Int, enabled: Boolean)
     external fun nativeSetModulation(vibrato: Float, tremolo: Float, master: Float)
     external fun nativeSetSustain(enabled: Boolean)
     external fun nativeSetPerformanceControls(pitchBendSemitones: Float, modWheelAmount: Float)
@@ -25,6 +28,15 @@ object NativeEngine {
     fun setLoopPlaying(playing: Boolean) { if (loaded) nativeSetLoopPlaying(playing) }
     fun noteOn(note: Int, velocity: Int = 100) { if (loaded) nativeNoteOn(note, velocity) }
     fun noteOff(note: Int) { if (loaded) nativeNoteOff(note) }
+    fun noteOnChannel(note: Int, velocity: Int, channel: Int) {
+        if (loaded && channel in 0..15) nativeNoteOnChannel(note, velocity, channel)
+    }
+    fun noteOffChannel(note: Int, channel: Int) {
+        if (loaded && channel in 0..15) nativeNoteOffChannel(note, channel)
+    }
+    fun setSustainChannel(channel: Int, enabled: Boolean) {
+        if (loaded && channel in 0..15) nativeSetSustainChannel(channel, enabled)
+    }
     fun setSustain(enabled: Boolean) { if (loaded) nativeSetSustain(enabled) }
     fun setModulation(vibrato: Float, tremolo: Float, master: Float) { if (loaded) nativeSetModulation(vibrato, tremolo, master) }
     fun setPerformanceControls(pitchBendSemitones: Float, modWheelAmount: Float) { if (loaded) nativeSetPerformanceControls(pitchBendSemitones, modWheelAmount) }
