@@ -214,6 +214,9 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
     var playing by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var selectedTrack by remember { mutableIntStateOf(0) }
+    var projectName by remember { mutableStateOf(project.name) }
+    var projectNames by remember { mutableStateOf(NativeProjectStore.names(context)) }
+    var projectMenuOpen by remember { mutableStateOf(false) }
     val transport = remember { NativeProjectTransport { project } }
     DisposableEffect(Unit) { onDispose { transport.close() } }
 
@@ -228,8 +231,32 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
             Button(onClick = { if (playing) { transport.stop(); playing = false } else { transport.play(); playing = transport.isPlaying() } }) {
                 Text(if (playing) "STOP" else "PLAY")
             }
-            OutlinedButton(onClick = { update(project.copy(name = "Untitled project", tracks = emptyList())); selectedTrack = 0 }) { Text("NEW") }
-            Button(onClick = { NativeProjectStore.save(context, project); onStatus("PROJECT SAVED") }) { Text("SAVE") }
+            OutlinedButton(onClick = {
+                if (playing) { transport.stop(); playing = false }
+                project = NativeProject(name = "Untitled project")
+                projectName = project.name
+                selectedTrack = 0
+                NativeProjectStore.save(context, project)
+            }) { Text("NEW") }
+            Box {
+                OutlinedButton(onClick = { projectMenuOpen = true }) { Text("PROJECTS") }
+                DropdownMenu(expanded = projectMenuOpen, onDismissRequest = { projectMenuOpen = false }) {
+                    projectNames.forEach { savedName ->
+                        DropdownMenuItem(text = { Text(savedName) }, onClick = {
+                            NativeProjectStore.open(context, savedName)?.let { project = it; projectName = it.name; selectedTrack = 0 }
+                            projectMenuOpen = false
+                            onStatus("OPENED " + savedName)
+                        })
+                    }
+                    if (projectNames.isEmpty()) DropdownMenuItem(text = { Text("No saved projects") }, onClick = { projectMenuOpen = false })
+                }
+            }
+            Button(onClick = {
+                project = NativeProjectStore.saveAs(context, project, projectName)
+                projectName = project.name
+                projectNames = NativeProjectStore.names(context)
+                onStatus("PROJECT SAVED")
+            }) { Text("SAVE") }
             Button(enabled = !playing || recording, onClick = {
                 if (!recording) { NativeMidiRecorder.start(project.bpm); recording = true; onStatus("RECORDING MIDI PERFORMANCE") }
                 else {
@@ -240,6 +267,17 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
                     else onStatus("SELECT AN INSTRUMENT TRACK FIRST")
                 }
             }) { Text(if (recording) "STOP REC" else "REC") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(value = projectName, onValueChange = { projectName = it.take(48) },
+                label = { Text("Project name") }, singleLine = true, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                if (projectNames.contains(project.name)) {
+                    NativeProjectStore.delete(context, project.name)
+                    projectNames = NativeProjectStore.names(context)
+                    onStatus("PROJECT DELETED")
+                } else onStatus("SAVE PROJECT FIRST")
+            }) { Text("DELETE", color = Color(0xFFFF8A80)) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("BPM ${project.bpm}", color = Color.White, fontSize = 11.sp)
