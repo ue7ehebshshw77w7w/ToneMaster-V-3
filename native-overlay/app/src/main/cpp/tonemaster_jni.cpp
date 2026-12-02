@@ -20,6 +20,9 @@ std::array<std::atomic<const Sample*>, 20> gPadLookup{};
 std::atomic<const Sample*> gLoopLookup{nullptr};
 std::mutex gSampleMutex;
 std::vector<std::unique_ptr<Sample>> gOwnedSamples;
+constexpr size_t kMaxSingleSampleBytes = 64u * 1024u * 1024u;
+constexpr size_t kMaxRetainedSampleBytes = 256u * 1024u * 1024u;
+size_t gRetainedSampleBytes = 0;
 std::atomic<float> gVibratoDepth{0.0f};
 std::atomic<float> gTremoloDepth{0.0f};
 std::atomic<float> gMasterLevel{0.85f};
@@ -41,7 +44,7 @@ std::unique_ptr<Sample> readWavSample(const char* path) {
     uint16_t format = 0, channels = 0, bits = 0, blockAlign = 0;
     uint32_t rate = 0;
     std::vector<unsigned char> audioData;
-    constexpr uint32_t kMaxWavDataBytes = 512u * 1024u * 1024u;
+    constexpr uint32_t kMaxWavDataBytes = 64u * 1024u * 1024u;
     constexpr uint32_t kMaxFormatChunkBytes = 4096u;
 
     while (in) {
@@ -329,6 +332,18 @@ public:
     void setLoopPlaying(bool playing) { commands.push({playing ? CommandType::LoopStart : CommandType::LoopStop, 0, 0}); }
 };
 
+const Sample* retainSample(std::unique_ptr<Sample> sample) {
+    if (!sample) return nullptr;
+    const size_t bytes = sample->data.size() * sizeof(float);
+    std::lock_guard<std::mutex> lock(gSampleMutex);
+    if (bytes == 0 || bytes > kMaxSingleSampleBytes ||
+        gRetainedSampleBytes > kMaxRetainedSampleBytes - bytes) return nullptr;
+    const Sample* raw = sample.get();
+    gOwnedSamples.push_back(std::move(sample));
+    gRetainedSampleBytes += bytes;
+    return raw;
+}
+
 std::shared_ptr<oboe::AudioStream> stream;
 std::shared_ptr<ToneCallback> callback;
 std::mutex streamMutex;
@@ -355,8 +370,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
     env->ReleaseStringUTFChars(path, chars);
     if (!sample) return JNI_FALSE;
     sample->rootMidi = midi;
-    const Sample* raw = sample.get();
-    { std::lock_guard<std::mutex> lock(gSampleMutex); gOwnedSamples.push_back(std::move(sample)); }
+    const Sample* raw = retainSample(std::move(sample));
+    if (!raw) return JNI_FALSE;
     gSampleLookup[midi].store(raw, std::memory_order_release);
     return JNI_TRUE;
 }
@@ -367,8 +382,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
     auto sample = readWavSample(chars);
     env->ReleaseStringUTFChars(path, chars);
     if (!sample) return JNI_FALSE;
-    const Sample* raw = sample.get();
-    { std::lock_guard<std::mutex> lock(gSampleMutex); gOwnedSamples.push_back(std::move(sample)); }
+    const Sample* raw = retainSample(std::move(sample));
+    if (!raw) return JNI_FALSE;
     gLoopLookup.store(raw, std::memory_order_release);
     return JNI_TRUE;
 }
@@ -385,8 +400,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
     auto sample = readWavSample(chars);
     env->ReleaseStringUTFChars(path, chars);
     if (!sample) return JNI_FALSE;
-    const Sample* raw = sample.get();
-    { std::lock_guard<std::mutex> lock(gSampleMutex); gOwnedSamples.push_back(std::move(sample)); }
+    const Sample* raw = retainSample(std::move(sample));
+    if (!raw) return JNI_FALSE;
     gPadLookup[pad].store(raw, std::memory_order_release);
     return JNI_TRUE;
 }

@@ -41,7 +41,7 @@ object NativePackImporter {
     private val leadingNumber = Regex("^(\\d+)")
     private val safeName = Regex("[^A-Za-z0-9._-]")
     private const val MAX_ENTRIES = 256
-    private const val MAX_SAMPLE_BYTES = 128L * 1024L * 1024L
+    private const val MAX_SAMPLE_BYTES = 64L * 1024L * 1024L
     private const val MAX_PACK_BYTES = 512L * 1024L * 1024L
     private const val MAX_MANIFEST_BYTES = 256 * 1024
 
