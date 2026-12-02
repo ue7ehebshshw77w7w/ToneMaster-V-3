@@ -21,6 +21,8 @@ std::vector<std::unique_ptr<Sample>> gOwnedSamples;
 std::atomic<float> gVibratoDepth{0.0f};
 std::atomic<float> gTremoloDepth{0.0f};
 std::atomic<float> gMasterLevel{0.85f};
+std::atomic<float> gPitchBendSemitones{0.0f};
+std::atomic<float> gModWheelAmount{0.0f};
 
 uint16_t u16(const unsigned char* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
 uint32_t u32(const unsigned char* p) { return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24); }
@@ -159,7 +161,9 @@ public:
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream* audioStream, void* audioData, int32_t frames) override {
         auto* out = static_cast<float*>(audioData);
         const float sr = static_cast<float>(audioStream->getSampleRate());
-        const float vibrato = gVibratoDepth.load(std::memory_order_relaxed);
+        const float vibrato = gVibratoDepth.load(std::memory_order_relaxed) * gModWheelAmount.load(std::memory_order_relaxed);
+        const float pitchBend = gPitchBendSemitones.load(std::memory_order_relaxed);
+        const double bendRatio = std::pow(2.0, static_cast<double>(pitchBend) / 12.0);
         const float tremolo = gTremoloDepth.load(std::memory_order_relaxed);
         const float master = gMasterLevel.load(std::memory_order_relaxed);
         drainCommands();
@@ -182,7 +186,7 @@ public:
                                 const float a = data[index], b = data[index + 1];
                                 mixed += (a + (b - a) * frac) * voice.envelope;
                                 const double vibratoRatio = std::pow(2.0, (static_cast<double>(lfo * vibrato * 1.0f)) / 12.0);
-                                voice.samplePosition += (static_cast<double>(voice.sample->sampleRate) / sr) * voice.sampleStep * vibratoRatio;
+                                voice.samplePosition += (static_cast<double>(voice.sample->sampleRate) / sr) * voice.sampleStep * bendRatio * vibratoRatio;
                             } else {
                                 voice.sample = nullptr;
                             }
@@ -190,7 +194,7 @@ public:
                             voice.sample = nullptr;
                         }
                     } else {
-                        const float hz = voice.frequency * std::pow(2.0f, (lfo * vibrato * 0.5f) / 12.0f);
+                        const float hz = voice.frequency * static_cast<float>(bendRatio) * std::pow(2.0f, (lfo * vibrato * 0.5f) / 12.0f);
                         if (hz > 0.0f) {
                             mixed += std::sin(voice.phase) * voice.envelope;
                             voice.phase += kTwoPi * hz / sr;
@@ -273,6 +277,6 @@ extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine
     gTremoloDepth.store(std::clamp(tremolo, 0.0f, 1.0f), std::memory_order_relaxed);
     gMasterLevel.store(std::clamp(master, 0.0f, 1.0f), std::memory_order_relaxed);
 }
-extern "C" JNIEXPORT jstring JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeVersion(JNIEnv* env, jobject) {
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetPerformanceControls(JNIEnv*, jobject, jfloat pitchBendSemitones, jfloat modWheelAmount) {\n    gPitchBendSemitones.store(std::clamp(pitchBendSemitones, -2.0f, 2.0f), std::memory_order_relaxed);\n    gModWheelAmount.store(std::clamp(modWheelAmount, 0.0f, 1.0f), std::memory_order_relaxed);\n}\nextern "C" JNIEXPORT jstring JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeVersion(JNIEnv* env, jobject) {
     return env->NewStringUTF("ToneMaster native sample engine 0.4 (Oboe low-latency WAV playback)");
 }
