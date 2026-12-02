@@ -29,11 +29,11 @@ fun NativeLibrarySetupPage(
     val handler = remember { Handler(Looper.getMainLooper()) }
 
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF080D18)).padding(20.dp),
+        Modifier.fillMaxSize().background(Color(0xFF070A10)).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("TONEMASTER LIBRARY SETUP", color = Color.White, fontSize = 19.sp)
-        Text("ONE-TIME DOWNLOAD • OFFLINE AFTER SETUP", color = Color(0xFFFFA04D), fontSize = 10.sp)
+        Text("ONE-TIME DOWNLOAD • OFFLINE AFTER SETUP", color = Color(0xFF59C9FF), fontSize = 10.sp)
         Text(message, color = Color(0xFFB8C5D8), fontSize = 12.sp)
         if (busy) {
             LinearProgressIndicator(progress = { progress / 100f }, Modifier.fillMaxWidth())
@@ -84,7 +84,7 @@ fun NativeLibrarySetupPage(
                 }
             }) { Text(if (busy) "INSTALLING…" else "DOWNLOAD TONES AND BEATS") }
             OutlinedButton(enabled = !busy, onClick = onAccount) { Text("SIGN IN / REGISTER") }
-            Text("The first download requires internet and enough free storage. Once verified, ToneMaster can open offline without downloading the packs again.", color = Color(0xFF8796AC), fontSize = 10.sp)
+            Text("The first download requires internet and enough free storage. Once verified, ToneMaster can open offline without downloading the packs again.", color = Color(0xFF8EA3BA), fontSize = 10.sp)
         }
     }
 }
