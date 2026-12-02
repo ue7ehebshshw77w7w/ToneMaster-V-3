@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
                                 Text("CURRENT INSTRUMENT", color = TM.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Text("E500 FRETLESS", color = TM.Text, fontSize = 24.sp, fontWeight = FontWeight.Black)
                                 Text(sampleStatus, color = TM.Orange, fontSize = 10.sp)
-                                Button(onClick = { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) { Text("IMPORT INSTRUMENT ZIP") }
+                                Button(onClick = { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "audio/wav", "audio/x-wav")) }, modifier = Modifier.fillMaxWidth()) { Text("IMPORT INSTRUMENT ZIP") }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 ControlBox("OCT −", "−") { octave = (octave - 1).coerceAtLeast(-2) }
