@@ -236,16 +236,16 @@ object NativePackImporter {
         if (version != 1) return emptyList()
         val samples = root.optJSONArray("samples") ?: return emptyList()
         if (samples.length() == 0 || samples.length() > 128) return emptyList()
+        val instrument = root.optJSONObject("instrument") ?: JSONObject()
+        val instrumentSlot = instrument.optInt("slot", 0)
+        if (instrumentSlot !in 0..3) return emptyList()
         val result = mutableListOf<SampleMapping>()
         val usedPaths = mutableSetOf<String>()
         for (i in 0 until samples.length()) {
             val item = samples.optJSONObject(i) ?: return emptyList()
             val rawPath = item.optString("file", "")
             val path = normalizeEntryPath(rawPath) ?: return emptyList()
-            val instrument = root.optJSONObject("instrument") ?: JSONObject()
-        val instrumentSlot = instrument.optInt("slot", 0)
-        if (instrumentSlot !in 0..3) return emptyList()
-        val note = if (item.has("midiNote")) item.optInt("midiNote", -1)
+            val note = if (item.has("midiNote")) item.optInt("midiNote", -1)
                 else item.optInt("rootNote", -1)
             val velocityMin = item.optInt("velocityMin", 1)
             val velocityMax = item.optInt("velocityMax", 127)
@@ -254,7 +254,7 @@ object NativePackImporter {
                 velocityMax !in velocityMin..127 || !usedPaths.add(path)) return emptyList()
             result += SampleMapping(path, note, velocityMin, velocityMax, instrumentSlot = instrumentSlot)
         }
-        val groups = result.groupBy { it.midiNote }
+        val groups = result.groupBy { it.instrumentSlot to it.midiNote }
         if (groups.values.any { group ->
                 group.size > 3 || group.sortedBy { it.velocityMin }.zipWithNext().any { (a, b) ->
                     b.velocityMin <= a.velocityMax

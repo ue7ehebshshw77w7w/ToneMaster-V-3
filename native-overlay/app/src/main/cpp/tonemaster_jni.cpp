@@ -12,13 +12,14 @@
 #include <cstring>
 
 namespace {
-constexpr int kVoiceCount = 16;
+constexpr int kVoiceCount = 32;
 constexpr int kVelocityLayerCount = 3;
 constexpr int kInstrumentSlotCount = 4;
 constexpr float kTwoPi = 6.28318530718f;
 struct Sample { int sampleRate = 44100; int rootMidi = 60; int velocityMin = 1; int velocityMax = 127; std::vector<float> data; };
 std::array<std::array<std::array<std::atomic<const Sample*>, kVelocityLayerCount>, 128>, kInstrumentSlotCount> gSampleLookup{};
-std::array<std::atomic<int>, 16> gChannelInstrument{};
+std::array<std::atomic<unsigned int>, 16> gChannelInstrumentMask{};
+std::array<std::atomic<float>, kInstrumentSlotCount> gInstrumentGain{1.0f, 1.0f, 1.0f, 1.0f};
 std::array<std::atomic<const Sample*>, 20> gPadLookup{};
 std::atomic<const Sample*> gLoopLookup{nullptr};
 std::mutex gSampleMutex;
@@ -191,17 +192,16 @@ public:
     double loopPosition = 0.0;
     bool loopPlaying = false;
 
-    void startVoice(int midi, int velocity, int channel) {
+    void startVoiceForSlot(int midi, int velocity, int channel, int instrumentSlot) {
         if (channel < 0 || channel > 15) return;
         Voice* selected = nullptr;
-        for (auto& voice : voices) if (voice.midi == midi && voice.channel == channel) { selected = &voice; break; }
+        for (auto& voice : voices) if (voice.midi == midi && voice.channel == channel && voice.instrumentSlot == instrumentSlot) { selected = &voice; break; }
         if (!selected) for (auto& voice : voices) if (!voice.gate) { selected = &voice; break; }
         if (!selected) selected = &voices[nextVoice.fetch_add(1, std::memory_order_relaxed) % kVoiceCount];
         selected->midi = midi;
         selected->channel = channel;
         selected->frequency = 440.0f * std::pow(2.0f, (static_cast<float>(midi) - 69.0f) / 12.0f);
         selected->velocity = std::clamp(static_cast<float>(velocity) / 127.0f, 0.0f, 1.0f);
-        const int instrumentSlot = gChannelInstrument[channel].load(std::memory_order_acquire);
         selected->instrumentSlot = instrumentSlot;
         auto sampleForNote = [&](int note) -> const Sample* {
             if (note < 0 || note > 127) return nullptr;
@@ -227,6 +227,14 @@ public:
         selected->sampleStep = selected->sample ? std::pow(2.0, (static_cast<double>(midi) - selected->sample->rootMidi) / 12.0) : 1.0;
         selected->keyDown = true;
         selected->gate = true;
+    }
+    void startVoice(int midi, int velocity, int channel) {
+        if (channel < 0 || channel > 15) return;
+        unsigned int mask = gChannelInstrumentMask[channel].load(std::memory_order_acquire);
+        if (mask == 0) mask = 1u;
+        for (int slot = 0; slot < kInstrumentSlotCount; ++slot) {
+            if ((mask & (1u << slot)) != 0) startVoiceForSlot(midi, velocity, channel, slot);
+        }
     }
     void releaseVoice(int midi, int channel) {
         if (channel < 0 || channel > 15) return;
@@ -288,7 +296,7 @@ public:
                             if (index + 1 < data.size()) {
                                 const float frac = static_cast<float>(voice.samplePosition - static_cast<double>(index));
                                 const float a = data[index], b = data[index + 1];
-                                mixed += (a + (b - a) * frac) * voice.envelope;
+                                mixed += (a + (b - a) * frac) * voice.envelope * gInstrumentGain[voice.instrumentSlot].load(std::memory_order_relaxed);
                                 const double vibratoRatio = std::pow(2.0, (static_cast<double>(lfo * vibrato * 1.0f)) / 12.0);
                                 voice.samplePosition += (static_cast<double>(voice.sample->sampleRate) / sr) * voice.sampleStep * bendRatio * vibratoRatio;
                             } else {
@@ -300,7 +308,7 @@ public:
                     } else {
                         const float hz = voice.frequency * static_cast<float>(bendRatio) * std::pow(2.0f, (lfo * vibrato * 0.5f) / 12.0f);
                         if (hz > 0.0f) {
-                            mixed += std::sin(voice.phase) * voice.envelope;
+                            mixed += std::sin(voice.phase) * voice.envelope * gInstrumentGain[voice.instrumentSlot].load(std::memory_order_relaxed);
                             voice.phase += kTwoPi * hz / sr;
                             if (voice.phase >= kTwoPi) voice.phase -= kTwoPi;
                         }
@@ -404,7 +412,15 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
 }
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetChannelInstrument(JNIEnv*, jobject, jint channel, jint slot) {
     if (channel < 0 || channel > 15 || slot < 0 || slot >= kInstrumentSlotCount) return;
-    gChannelInstrument[channel].store(slot, std::memory_order_release);
+    gChannelInstrumentMask[channel].store(1u << slot, std::memory_order_release);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetChannelInstrumentMask(JNIEnv*, jobject, jint channel, jint mask) {
+    if (channel < 0 || channel > 15 || mask < 0 || (mask & ~((1 << kInstrumentSlotCount) - 1)) != 0) return;
+    gChannelInstrumentMask[channel].store(static_cast<unsigned int>(mask), std::memory_order_release);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetInstrumentGain(JNIEnv*, jobject, jint slot, jfloat gain) {
+    if (slot < 0 || slot >= kInstrumentSlotCount || !std::isfinite(gain)) return;
+    gInstrumentGain[slot].store(std::clamp(gain, 0.0f, 1.0f), std::memory_order_release);
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeLoadLoop(JNIEnv* env, jobject, jstring path) {
     if (!path) return JNI_FALSE;
