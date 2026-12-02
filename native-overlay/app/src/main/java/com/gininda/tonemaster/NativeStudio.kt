@@ -1,6 +1,9 @@
 package com.gininda.tonemaster
 
 import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -93,6 +96,10 @@ object NativeProjectStore {
                 o.optBoolean("loop", true), tracks)
         } catch (_: Exception) { NativeProject() }
     }
+
+    fun toJson(project: NativeProject): String = encode(project)
+
+    fun fromJson(raw: String): NativeProject = decode(raw)
 
     fun load(context: Context): NativeProject {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -218,6 +225,19 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
     var projectNames by remember { mutableStateOf(NativeProjectStore.names(context)) }
     var projectMenuOpen by remember { mutableStateOf(false) }
     val transport = remember { NativeProjectTransport { project } }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(NativeProjectStore.toJson(project)) } }
+                .onSuccess { onStatus("PROJECT EXPORTED") }.onFailure { onStatus("EXPORT FAILED") }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Cannot read file") }
+                .onSuccess { raw -> project = NativeProjectStore.fromJson(raw); projectName = project.name; selectedTrack = 0; NativeProjectStore.save(context, project); onStatus("PROJECT IMPORTED") }
+                .onFailure { onStatus("IMPORT FAILED") }
+        }
+    }
     DisposableEffect(Unit) { onDispose { transport.close() } }
 
     fun update(next: NativeProject) { project = next; NativeProjectStore.save(context, next) }
@@ -257,6 +277,8 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
                 projectNames = NativeProjectStore.names(context)
                 onStatus("PROJECT SAVED")
             }) { Text("SAVE") }
+            OutlinedButton(onClick = { exportLauncher.launch((projectName.ifBlank { "ToneMaster-project" }) + ".json") }) { Text("EXPORT") }
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }) { Text("IMPORT") }
             Button(enabled = !playing || recording, onClick = {
                 if (!recording) { NativeMidiRecorder.start(project.bpm); recording = true; onStatus("RECORDING MIDI PERFORMANCE") }
                 else {
