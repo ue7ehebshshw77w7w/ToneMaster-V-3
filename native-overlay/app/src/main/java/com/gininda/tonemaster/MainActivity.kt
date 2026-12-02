@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ").forEach { item ->
+                        listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ", "STUDIO").forEach { item ->
                             Button(onClick = { page = item }, shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = if (page == item) Color(0xFF176B9B) else Color(0xFF182337)),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
@@ -361,7 +361,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        else -> {
+                        "STUDIO" -> {\n                            NativeStudioPage(this@MainActivity) { message -> status = message }\n                        }\n                        else -> {
                             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("PERFORMANCE CONTROLS", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                 Surface(color = Color(0xFF151F30), shape = RoundedCornerShape(16.dp)) {
