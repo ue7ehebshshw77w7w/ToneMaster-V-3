@@ -35,7 +35,7 @@ import java.util.zip.ZipInputStream
 object NativePackImporter {
     data class Report(val loaded: Int, val rejected: Int, val message: String)
 
-    private data class SampleMapping(val relativePath: String, val midiNote: Int)
+    private data class SampleMapping(val relativePath: String, val midiNote: Int, val velocityMin: Int = 1, val velocityMax: Int = 127, val layerIndex: Int = 0)
 
     private val marker = Regex("Marker\\s*#(\\d+)", RegexOption.IGNORE_CASE)
     private val leadingNumber = Regex("^(\\d+)")
@@ -59,7 +59,7 @@ object NativePackImporter {
             selected.forEach { mapping ->
                 val file = safeChild(packDir, mapping.relativePath) ?: return@forEach
                 if (file.isFile && isWaveFile(file) &&
-                    NativeEngine.loadSample(mapping.midiNote, file.absolutePath)) {
+                    NativeEngine.loadSampleLayer(mapping.midiNote, file.absolutePath, mapping.layerIndex, mapping.velocityMin, mapping.velocityMax)) {
                     loaded++
                 }
             }
@@ -172,11 +172,21 @@ object NativePackImporter {
             if (mappings.isEmpty()) {
                 return fail(staging, rejected + extracted.size, "No valid sample mapping found. Add manifest.json with file and midiNote entries.")
             }
-            val duplicateNotes = mappings.groupBy { it.midiNote }.filterValues { it.size > 1 }.keys
-            if (duplicateNotes.isNotEmpty()) {
-                return fail(staging, rejected + duplicateNotes.size, "Manifest maps more than one sample to the same MIDI note")
+            val groupedMappings = mappings.groupBy { it.midiNote }
+            if (groupedMappings.values.any { group ->
+                    group.size > 3 || group.sortedBy { it.velocityMin }.zipWithNext().any { (a, b) ->
+                        b.velocityMin <= a.velocityMax
+                    }
+                }) {
+                return fail(staging, rejected + 1, "Each MIDI note supports up to three non-overlapping velocity layers")
+            }
+            val layeredMappings = groupedMappings.values.flatMap { group ->
+                group.sortedBy { it.velocityMin }.mapIndexed { index, mapping ->
+                    mapping.copy(layerIndex = index)
+                }
             }
 
+            val mappingsToInstall = layeredMappings
             val manifestFile = File(staging, "manifest.json")
             if (manifestBytes != null) {
                 manifestFile.writeBytes(manifestBytes!!)
@@ -185,10 +195,12 @@ object NativePackImporter {
                     .put("formatVersion", 1)
                     .put("instrument", JSONObject().put("name", baseName))
                 val sampleArray = org.json.JSONArray()
-                mappings.forEach { mapping ->
+                mappingsToInstall.forEach { mapping ->
                     sampleArray.put(JSONObject()
                         .put("file", mapping.relativePath)
-                        .put("midiNote", mapping.midiNote))
+                        .put("midiNote", mapping.midiNote)
+                        .put("velocityMin", mapping.velocityMin)
+                        .put("velocityMax", mapping.velocityMax))
                 }
                 generated.put("samples", sampleArray)
                 manifestFile.writeText(generated.toString(2))
@@ -201,9 +213,9 @@ object NativePackImporter {
 
             var loaded = 0
             var failedLoads = 0
-            mappings.forEach { mapping ->
+            mappingsToInstall.forEach { mapping ->
                 val file = safeChild(finalDir, mapping.relativePath)
-                if (file != null && file.isFile && NativeEngine.loadSample(mapping.midiNote, file.absolutePath)) loaded++
+                if (file != null && file.isFile && NativeEngine.loadSampleLayer(mapping.midiNote, file.absolutePath, mapping.layerIndex, mapping.velocityMin, mapping.velocityMax)) loaded++
                 else failedLoads++
             }
             val totalRejected = rejected + failedLoads
@@ -232,9 +244,12 @@ object NativePackImporter {
             val path = normalizeEntryPath(rawPath) ?: return emptyList()
             val note = if (item.has("midiNote")) item.optInt("midiNote", -1)
                 else item.optInt("rootNote", -1)
+            val velocityMin = item.optInt("velocityMin", 1)
+            val velocityMax = item.optInt("velocityMax", 127)
             if (!path.endsWith(".wav", true) || path !in availableFiles ||
-                note !in 0..127 || !usedPaths.add(path)) return emptyList()
-            result += SampleMapping(path, note)
+                note !in 0..127 || velocityMin !in 1..127 ||
+                velocityMax !in velocityMin..127 || !usedPaths.add(path)) return emptyList()
+            result += SampleMapping(path, note, velocityMin, velocityMax)
         }
         return result
     }
