@@ -132,3 +132,6 @@ Response includes registration state, current server-side licence status, expiry
 
 ## Payment verification
 The PayPal webhook validates the capture amount and currency against the server-created order before marking it completed; activation independently checks the paid amount against the current product price.
+
+## Admin dashboard
+- GET /admin-dashboard: admin-only; returns aggregate completed/pending/refunded sales, active/revoked licences, device counts, download totals, support ticket counts, published pack/release counts and the latest ten payment summaries. The underlying SQL RPC is executable only by service_role and validates the supplied actor's admin role.
