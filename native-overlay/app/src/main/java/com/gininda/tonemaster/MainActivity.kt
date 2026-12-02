@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ", "STUDIO", "LIBRARY").forEach { item ->
+                        listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ", "STUDIO", "LIBRARY", "LICENCE").forEach { item ->
                             Button(onClick = { page = item }, shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = if (page == item) Color(0xFF176B9B) else Color(0xFF182337)),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
@@ -366,6 +366,9 @@ class MainActivity : ComponentActivity() {
                         }
                         "LIBRARY" -> {
                             NativeLibraryPage(this@MainActivity) { message -> status = message }
+                        }
+                        "LICENCE" -> {
+                            NativeLicencePage(this@MainActivity) { message -> status = message }
                         }
                         else -> {
                             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
