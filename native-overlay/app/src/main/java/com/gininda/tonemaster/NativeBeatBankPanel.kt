@@ -24,6 +24,7 @@ fun NativeBeatBankPanel(context: Context, onBpmChange: (Int) -> Unit, onLoadLoop
     val loops = remember(selectedBankId, banks) { NativeBeatImporter.installedLoops(context, selectedBankId) }
     val filesByNumber = remember(loops) { loops.mapNotNull { file -> NativeBeatImporter.loopNumber(file.name)?.let { it to file } }.toMap() }
     val selectedBank = banks.firstOrNull { it.id == selectedBankId }
+    LaunchedEffect(selectedBankId, banks) { selectedBank?.bpm?.let(onBpmChange) }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
