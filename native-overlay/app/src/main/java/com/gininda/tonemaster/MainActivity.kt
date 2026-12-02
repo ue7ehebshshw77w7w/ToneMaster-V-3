@@ -363,7 +363,8 @@ class MainActivity : ComponentActivity() {
                         }
                         "STUDIO" -> {
                             NativeStudioPage(this@MainActivity) { message -> status = message }
-                        }\n                        else -> {
+                        }
+                        else -> {
                             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("PERFORMANCE CONTROLS", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                 Surface(color = Color(0xFF151F30), shape = RoundedCornerShape(16.dp)) {
