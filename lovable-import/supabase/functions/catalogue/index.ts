@@ -14,7 +14,7 @@ Deno.serve(async (request) => {
 
     const [{ data: packs, error: packError }, { data: announcements, error: announcementError },
       { data: products, error: productError }, { data: releases, error: releaseError }] = await Promise.all([
-      adminDb.from("tm_packs").select("id,kind,slug,title,description,version,size_bytes,sample_or_loop_count,min_app_version")
+      adminDb.from("tm_packs").select("id,kind,slug,title,description,version,size_bytes,sample_or_loop_count,min_app_version,sha256")
         .eq("published", true).order("kind").order("title"),
       adminDb.from("tm_announcements").select("id,title,body,severity,starts_at,ends_at")
         .eq("published", true).order("created_at", { ascending: false }).limit(20),
@@ -45,7 +45,7 @@ Deno.serve(async (request) => {
       packs: (packs ?? []).map((pack) => ({
         id: pack.id, kind: pack.kind, slug: pack.slug, title: pack.title,
         description: pack.description, version: pack.version, sizeBytes: pack.size_bytes,
-        sampleOrLoopCount: pack.sample_or_loop_count, minAppVersion: pack.min_app_version,
+        sampleOrLoopCount: pack.sample_or_loop_count, minAppVersion: pack.min_app_version, sha256: pack.sha256,
         owned: owned.has(pack.id)
       })),
       announcements: liveAnnouncements,
