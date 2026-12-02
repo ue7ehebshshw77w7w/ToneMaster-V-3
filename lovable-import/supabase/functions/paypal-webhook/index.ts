@@ -63,14 +63,29 @@ Deno.serve(async (request) => {
       return respond({ received: true, completed: true });
     }
 
-    if (eventType === "PAYMENT.CAPTURE.REFUNDED") {
+    if (eventType === "PAYMENT.CAPTURE.REFUNDED" || eventType === "PAYMENT.CAPTURE.REVERSED") {
       const captureId = typeof resource.id === "string" ? resource.id : "";
       if (captureId) {
-        const { error } = await adminDb.from("tm_payments").update({
-          status: "refunded", updated_at: new Date().toISOString(),
-          provider_payload: { verified_event: eventType }
-        }).eq("provider", "paypal").eq("provider_capture_id", captureId);
-        if (error) return safeError(error, "REFUND_UPDATE_FAILED", 500, "The verified refund could not be recorded.");
+        const { data: payment, error: lookupError } = await adminDb.from("tm_payments")
+          .select("id").eq("provider", "paypal").eq("provider_capture_id", captureId).maybeSingle();
+        if (lookupError) return safeError(lookupError, "REFUND_LOOKUP_FAILED", 500, "The payment record could not be checked.");
+        if (payment) {
+          const now = new Date().toISOString();
+          const { error: paymentUpdateError } = await adminDb.from("tm_payments").update({
+            status: "refunded", updated_at: now, provider_payload: { verified_event: eventType }
+          }).eq("id", payment.id);
+          if (paymentUpdateError) return safeError(paymentUpdateError, "REFUND_UPDATE_FAILED", 500, "The verified refund could not be recorded.");
+          const { data: licenses, error: licenseUpdateError } = await adminDb.from("tm_licenses").update({
+            status: "revoked", revoked_at: now, updated_at: now
+          }).eq("payment_id", payment.id).eq("status", "active").select("id,user_id");
+          if (licenseUpdateError) return safeError(licenseUpdateError, "REFUND_LICENSE_REVOKE_FAILED", 500, "The refunded payment was recorded but its licence could not be revoked.");
+          for (const license of licenses ?? []) {
+            await adminDb.from("tm_admin_audit").insert({
+              action: "license.auto_revoke_refund", target_table: "tm_licenses",
+              target_id: license.id, details: { payment_id: payment.id, user_id: license.user_id, provider_event: eventType }
+            });
+          }
+        }
       }
       return respond({ received: true, refunded: true });
     }
