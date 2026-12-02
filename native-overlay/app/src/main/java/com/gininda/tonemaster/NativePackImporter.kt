@@ -251,7 +251,17 @@ object NativePackImporter {
                 velocityMax !in velocityMin..127 || !usedPaths.add(path)) return emptyList()
             result += SampleMapping(path, note, velocityMin, velocityMax)
         }
-        return result
+        val groups = result.groupBy { it.midiNote }
+        if (groups.values.any { group ->
+                group.size > 3 || group.sortedBy { it.velocityMin }.zipWithNext().any { (a, b) ->
+                    b.velocityMin <= a.velocityMax
+                }
+            }) return emptyList()
+        return groups.values.flatMap { group ->
+            group.sortedBy { it.velocityMin }.mapIndexed { index, mapping ->
+                mapping.copy(layerIndex = index)
+            }
+        }
     }
 
     private fun readManifestMappings(packDir: File): List<SampleMapping> {
