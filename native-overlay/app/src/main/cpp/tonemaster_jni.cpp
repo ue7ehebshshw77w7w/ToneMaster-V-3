@@ -64,10 +64,10 @@ std::unique_ptr<Sample> readPcm16Wav(const char* path) {
 }
 
 struct Voice {
-    std::atomic<int> midi{-1};
-    std::atomic<float> frequency{0.0f};
-    std::atomic<float> velocity{0.0f};
-    std::atomic<bool> gate{false};
+    int midi = -1;
+    float frequency = 0.0f;
+    float velocity = 0.0f;
+    bool gate = false;
     const Sample* sample = nullptr;
     bool usesSample = false;
     double samplePosition = 0.0;
@@ -75,19 +75,91 @@ struct Voice {
     float phase = 0.0f;
     float envelope = 0.0f;
 };
+enum class CommandType : int { NoteOn = 1, NoteOff = 2 };
+struct AudioCommand { CommandType type; int midi; int velocity; };
+class CommandQueue {
+    static constexpr size_t kCapacity = 256;
+    struct Slot { std::atomic<size_t> sequence{0}; AudioCommand command{}; };
+    std::array<Slot, kCapacity> slots{};
+    std::atomic<size_t> enqueuePosition{0};
+    size_t dequeuePosition = 0;
+public:
+    CommandQueue() { for (size_t i = 0; i < kCapacity; ++i) slots[i].sequence.store(i, std::memory_order_relaxed); }
+    bool push(const AudioCommand& command) {
+        size_t pos = enqueuePosition.load(std::memory_order_relaxed);
+        for (;;) {
+            Slot& slot = slots[pos % kCapacity];
+            const size_t seq = slot.sequence.load(std::memory_order_acquire);
+            const intptr_t diff = static_cast<intptr_t>(seq) - static_cast<intptr_t>(pos);
+            if (diff == 0) {
+                if (enqueuePosition.compare_exchange_weak(pos, pos + 1, std::memory_order_relaxed)) {
+                    slot.command = command;
+                    slot.sequence.store(pos + 1, std::memory_order_release);
+                    return true;
+                }
+            } else if (diff < 0) return false;
+            else pos = enqueuePosition.load(std::memory_order_relaxed);
+        }
+    }
+    bool pop(AudioCommand& command) {
+        Slot& slot = slots[dequeuePosition % kCapacity];
+        const size_t seq = slot.sequence.load(std::memory_order_acquire);
+        const intptr_t diff = static_cast<intptr_t>(seq) - static_cast<intptr_t>(dequeuePosition + 1);
+        if (diff != 0) return false;
+        command = slot.command;
+        slot.sequence.store(dequeuePosition + kCapacity, std::memory_order_release);
+        ++dequeuePosition;
+        return true;
+    }
+};
 
 class ToneCallback final : public oboe::AudioStreamCallback {
 public:
     std::array<Voice, kVoiceCount> voices;
     std::atomic<unsigned int> nextVoice{0};
+    CommandQueue commands;
+
+    void startVoice(int midi, int velocity) {
+        Voice* selected = nullptr;
+        for (auto& voice : voices) if (voice.midi == midi) { selected = &voice; break; }
+        if (!selected) for (auto& voice : voices) if (!voice.gate) { selected = &voice; break; }
+        if (!selected) selected = &voices[nextVoice.fetch_add(1, std::memory_order_relaxed) % kVoiceCount];
+        selected->midi = midi;
+        selected->frequency = 440.0f * std::pow(2.0f, (static_cast<float>(midi) - 69.0f) / 12.0f);
+        selected->velocity = std::clamp(static_cast<float>(velocity) / 127.0f, 0.0f, 1.0f);
+        selected->sample = (midi >= 0 && midi < 128) ? gSampleLookup[midi].load(std::memory_order_acquire) : nullptr;
+        if (!selected->sample) {
+            int bestDistance = 1000;
+            for (int candidate = 24; candidate <= 84; ++candidate) {
+                const Sample* available = gSampleLookup[candidate].load(std::memory_order_acquire);
+                if (available) {
+                    const int distance = std::abs(candidate - midi);
+                    if (distance < bestDistance) { bestDistance = distance; selected->sample = available; }
+                }
+            }
+        }
+        selected->usesSample = selected->sample != nullptr;
+        selected->samplePosition = 0.0;
+        selected->sampleStep = selected->sample ? std::pow(2.0, (static_cast<double>(midi) - selected->sample->rootMidi) / 12.0) : 1.0;
+        selected->gate = true;
+    }
+    void releaseVoice(int midi) { for (auto& voice : voices) if (voice.midi == midi) voice.gate = false; }
+    void drainCommands() {
+        AudioCommand command{};
+        while (commands.pop(command)) {
+            if (command.type == CommandType::NoteOn) startVoice(command.midi, command.velocity);
+            else if (command.type == CommandType::NoteOff) releaseVoice(command.midi);
+        }
+    }
 
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream* audioStream, void* audioData, int32_t frames) override {
         auto* out = static_cast<float*>(audioData);
         const float sr = static_cast<float>(audioStream->getSampleRate());
+        drainCommands();
         for (int32_t i = 0; i < frames; ++i) {
             float mixed = 0.0f;
             for (auto& voice : voices) {
-                const float target = voice.gate.load(std::memory_order_relaxed) ? voice.velocity.load(std::memory_order_relaxed) : 0.0f;
+                const float target = voice.gate ? voice.velocity : 0.0f;
                 const float coeff = target > voice.envelope ? 0.0045f : 0.0008f;
                 voice.envelope += (target - voice.envelope) * coeff;
                 if (voice.envelope > 0.0001f) {
@@ -107,7 +179,7 @@ public:
                             voice.sample = nullptr;
                         }
                     } else {
-                        const float hz = voice.frequency.load(std::memory_order_relaxed);
+                        const float hz = voice.frequency;
                         if (hz > 0.0f) {
                             mixed += std::sin(voice.phase) * voice.envelope;
                             voice.phase += kTwoPi * hz / sr;
@@ -128,34 +200,12 @@ public:
     }
 
     void noteOn(int midi, int velocity) {
-        Voice* selected = nullptr;
-        for (auto& voice : voices) if (voice.midi.load(std::memory_order_relaxed) == midi) { selected = &voice; break; }
-        if (!selected) for (auto& voice : voices) if (!voice.gate.load(std::memory_order_relaxed)) { selected = &voice; break; }
-        if (!selected) selected = &voices[nextVoice.fetch_add(1) % kVoiceCount];
-        const float hz = 440.0f * std::pow(2.0f, (static_cast<float>(midi) - 69.0f) / 12.0f);
-        selected->midi.store(midi, std::memory_order_relaxed);
-        selected->frequency.store(hz, std::memory_order_relaxed);
-        selected->velocity.store(std::clamp(static_cast<float>(velocity) / 127.0f, 0.0f, 1.0f), std::memory_order_relaxed);
-        selected->sample = (midi >= 0 && midi < 128) ? gSampleLookup[midi].load(std::memory_order_acquire) : nullptr;
-        if (!selected->sample) {
-            int bestDistance = 1000;
-            for (int candidate = 24; candidate <= 84; ++candidate) {
-                const Sample* available = gSampleLookup[candidate].load(std::memory_order_acquire);
-                if (available) {
-                    const int distance = std::abs(candidate - midi);
-                    if (distance < bestDistance) { bestDistance = distance; selected->sample = available; }
-                }
-            }
-        }
-        selected->usesSample = selected->sample != nullptr;
-        selected->samplePosition = 0.0;
-        selected->sampleStep = selected->sample
-            ? std::pow(2.0, (static_cast<double>(midi) - selected->sample->rootMidi) / 12.0)
-            : 1.0;
-        selected->gate.store(true, std::memory_order_release);
+        if (midi < 0 || midi > 127) return;
+        commands.push({CommandType::NoteOn, midi, velocity});
     }
     void noteOff(int midi) {
-        for (auto& voice : voices) if (voice.midi.load(std::memory_order_relaxed) == midi) voice.gate.store(false, std::memory_order_release);
+        if (midi < 0 || midi > 127) return;
+        commands.push({CommandType::NoteOff, midi, 0});
     }
 };
 
@@ -190,8 +240,17 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
     gSampleLookup[midi].store(raw, std::memory_order_release);
     return JNI_TRUE;
 }
-extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOn(JNIEnv*, jobject, jint midi, jint vel) { if (!startEngine() || !callback) return; callback->noteOn(midi, vel); }
-extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOff(JNIEnv*, jobject, jint midi) { if (callback) callback->noteOff(midi); }
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOn(JNIEnv*, jobject, jint midi, jint vel) {
+    if (!startEngine()) return;
+    std::shared_ptr<ToneCallback> target;
+    { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
+    if (target) target->noteOn(midi, vel);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOff(JNIEnv*, jobject, jint midi) {
+    std::shared_ptr<ToneCallback> target;
+    { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
+    if (target) target->noteOff(midi);
+}
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeStop(JNIEnv*, jobject) {
     std::lock_guard<std::mutex> lock(streamMutex);
     if (stream) { stream->requestStop(); stream->close(); stream.reset(); }
