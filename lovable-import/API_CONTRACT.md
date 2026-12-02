@@ -81,7 +81,7 @@ Can be called without auth for published metadata only. If auth is present, incl
 - Supabase Auth handles register/login/logout/verification/password reset.
 - create-paypal-order: authenticated POST; body includes productCode only. Server reads price from tm_products.
 - paypal-webhook: PayPal server-to-server webhook only; verify signature and idempotency.
-- Support ticket create: authenticated insert for own user only; replies are server-side.
+- POST /create-support-ticket: authenticated request that creates an open ticket for the caller only; replies are server-side and admin-only.
 - Profile update: display_name and phone only.
 
 ## Admin website operations
