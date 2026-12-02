@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
                     mutableIntStateOf(sequencePrefs.getInt("bpm", 120).coerceIn(60, 180))
                 }
                 var sequencePlaying by remember { mutableStateOf(false) }
+                var beatQuantize by remember { mutableStateOf(true) }
 
                 val padLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
                     if (uri != null) {
@@ -297,6 +298,23 @@ class MainActivity : ComponentActivity() {
                                         Text(if (loopPlaying) "STOP LOOP" else "PLAY LOOP", fontSize = 10.sp)
                                     }
                                 }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    FilterChip(
+                                        selected = beatQuantize,
+                                        onClick = { beatQuantize = !beatQuantize },
+                                        label = { Text(if (beatQuantize) "QUANTIZE ON" else "QUANTIZE OFF", fontSize = 9.sp) }
+                                    )
+                                    Text("NEXT BEAT • $sequenceBpm BPM", color = Color(0xFF8DE8D1), fontSize = 9.sp)
+                                }
+                                Surface(color = Color(0xFF151F30), shape = RoundedCornerShape(12.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)) {
+                                        Text("PAD GRID TEMPO  $sequenceBpm BPM", color = Color.White, fontSize = 10.sp)
+                                        Slider(value = sequenceBpm.toFloat(), onValueChange = {
+                                            sequenceBpm = it.toInt()
+                                            sequencePrefs.edit().putInt("bpm", sequenceBpm).apply()
+                                        }, valueRange = 60f..180f, steps = 119)
+                                    }
+                                }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     repeat(5) { column ->
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -305,7 +323,7 @@ class MainActivity : ComponentActivity() {
                                                 val ready = pad in loadedPads
                                                 Surface(modifier = Modifier.fillMaxWidth().height(65.dp), shape = RoundedCornerShape(13.dp),
                                                     color = if (ready) Color(0xFF174D5A) else Color(0xFF182337),
-                                                    onClick = { if (ready) NativeEngine.triggerPad(pad) }) {
+                                                    onClick = { if (ready) { if (beatQuantize) NativeEngine.triggerPadQuantized(pad, sequenceBpm) else NativeEngine.triggerPad(pad) } }) {
                                                     Column(Modifier.fillMaxSize().padding(7.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                                         Text("PAD ${(pad + 1).toString().padStart(2, '0')}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                                         Text(if (ready) "READY • TAP" else "EMPTY", color = if (ready) Color(0xFF8DE8D1) else Color(0xFF8796AC), fontSize = 8.sp)
@@ -325,7 +343,7 @@ class MainActivity : ComponentActivity() {
                                         FilterChip(selected = selectedPad == pad, onClick = { selectedPad = pad }, label = { Text("${pad + 1}", fontSize = 8.sp) })
                                     }
                                 }
-                                Text("Loop playback runs at original sample speed. Tempo stretching is not enabled yet.", color = Color(0xFFFFA04D), fontSize = 9.sp)
+                                Text(if (beatQuantize) "Pads launch exactly on the next beat grid. Turn quantize off for instant hits. Loop playback stays at original sample speed." else "Pads play immediately. Turn quantize on to launch on the next beat grid.", color = Color(0xFFFFA04D), fontSize = 9.sp)
                             }
                         }
                         "SEQ" -> {
