@@ -19,6 +19,9 @@ constexpr float kTwoPi = 6.28318530718f;
 struct Sample { int sampleRate = 44100; int rootMidi = 60; int velocityMin = 1; int velocityMax = 127; std::vector<float> data; };
 std::array<std::array<std::array<std::atomic<const Sample*>, kVelocityLayerCount>, 128>, kInstrumentSlotCount> gSampleLookup{};
 std::array<std::atomic<unsigned int>, 16> gChannelInstrumentMask{};
+// V16 performance routing: 0 layers, 1 single, 2 dual, 3 split, 4 main+dual, 5 main+split.
+std::array<std::atomic<int>, 16> gChannelPerformanceMode{};
+std::array<std::atomic<int>, 16> gChannelSplitPoint{};
 std::array<std::atomic<float>, kInstrumentSlotCount> gInstrumentGain{1.0f, 1.0f, 1.0f, 1.0f};
 std::array<std::atomic<const Sample*>, 20> gPadLookup{};
 std::atomic<const Sample*> gLoopLookup{nullptr};
@@ -238,8 +241,30 @@ public:
         if (channel < 0 || channel > 15) return;
         unsigned int mask = gChannelInstrumentMask[channel].load(std::memory_order_acquire);
         if (mask == 0) mask = 1u;
+        int selected[kInstrumentSlotCount] = {-1, -1, -1, -1};
+        int count = 0;
+        for (int slot = 0; slot < kInstrumentSlotCount; ++slot) if (mask & (1u << slot)) selected[count++] = slot;
+        const int mode = gChannelPerformanceMode[channel].load(std::memory_order_acquire);
+        const int split = gChannelSplitPoint[channel].load(std::memory_order_acquire);
+        unsigned int routed = mask;
+        auto first = count > 0 ? selected[0] : 0;
+        auto second = count > 1 ? selected[1] : first;
+        auto third = count > 2 ? selected[2] : second;
+        switch (mode) {
+            case 1: routed = 1u << first; break;                                      // single
+            case 2: routed = (1u << first) | (1u << second); break;                   // dual
+            case 3: routed = 1u << (midi < split ? first : second); break;            // split
+            case 4: routed = (1u << first) | (1u << second) | (1u << third); break;   // main + dual
+            case 5: routed = (1u << first) | (1u << (midi < split ? second : third)); break; // main + split
+            default:
+                if (count > 2 && (mask & (1u << selected[2])) && midi < split)
+                    routed = 1u << selected[2];
+                else routed = mask & 0x3u;
+                if (routed == 0) routed = mask;
+                break;
+        }
         for (int slot = 0; slot < kInstrumentSlotCount; ++slot) {
-            if ((mask & (1u << slot)) != 0) startVoiceForSlot(midi, velocity, channel, slot);
+            if ((routed & (1u << slot)) != 0) startVoiceForSlot(midi, velocity, channel, slot);
         }
     }
     void releaseVoice(int midi, int channel) {
@@ -423,6 +448,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetChannelInstrumentMask(JNIEnv*, jobject, jint channel, jint mask) {
     if (channel < 0 || channel > 15 || mask < 0 || (mask & ~((1 << kInstrumentSlotCount) - 1)) != 0) return;
     gChannelInstrumentMask[channel].store(static_cast<unsigned int>(mask), std::memory_order_release);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetChannelPerformanceMode(JNIEnv*, jobject, jint channel, jint mode, jint splitPoint) {
+    if (channel < 0 || channel > 15 || mode < 0 || mode > 5 || splitPoint < 24 || splitPoint > 96) return;
+    gChannelPerformanceMode[channel].store(mode, std::memory_order_release);
+    gChannelSplitPoint[channel].store(splitPoint, std::memory_order_release);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetInstrumentGain(JNIEnv*, jobject, jint slot, jfloat gain) {
     if (slot < 0 || slot >= kInstrumentSlotCount || !std::isfinite(gain)) return;
