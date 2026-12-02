@@ -36,8 +36,8 @@ object NativeMidiRecorder {
     fun finish(quant: String): List<NativeNoteEvent> {
         active = false
         val endBeat = (System.nanoTime() - startedAtNs).coerceAtLeast(0L) / 1_000_000_000.0 * bpm / 60.0
-        pending.entries.toList().forEach { (note, start) ->
-            completed.add(NativeNoteEvent(start.beat, (endBeat - start.beat).coerceAtLeast(0.06), note, start.velocity))
+        pending.entries.toList().forEach { (key, start) ->
+            completed.add(NativeNoteEvent(start.beat, (endBeat - start.beat).coerceAtLeast(0.06), key % 128, start.velocity))
         }
         pending.clear()
         val grid = when (quant) { "1/4" -> 1.0; "1/8" -> .5; "1/16" -> .25; "1/32" -> .125; else -> 0.0 }
