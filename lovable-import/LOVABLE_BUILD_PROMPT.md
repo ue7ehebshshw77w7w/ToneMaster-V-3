@@ -17,7 +17,7 @@ Build the database-backed web control centre for the existing native Android app
 2. Apply all five SQL migrations in lovable-import/supabase/migrations/ in filename order.
 3. Confirm RLS is enabled on every customer/business table and private storage bucket tonemaster-private exists.
 4. Configure Supabase Auth with email/password registration and login, email verification, password reset, and optional Google OAuth only after credentials are configured.
-5. Do not commit secrets. Store PayPal client secret, webhook ID, Ed25519 private signing key, and Supabase service-role key only as server-side Edge Function secrets.
+5. Do not commit secrets. Configure PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_WEBHOOK_ID, PAYPAL_ENV, APP_ORIGIN, SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, and TONEMASTER_ED25519_PRIVATE_KEY as Edge Function environment values/secrets. The service-role key, PayPal secret and Ed25519 private key must remain server-side only.
 6. Do not create a public admin registration route. Promote the first verified owner manually in Supabase SQL editor: update public.tm_profiles set role = 'admin' where user_id = '<verified-owner-auth-uuid>';
 
 ## Customer portal
