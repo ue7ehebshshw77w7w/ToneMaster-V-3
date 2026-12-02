@@ -48,6 +48,28 @@ class MainActivity : ComponentActivity() {
         setContent {
             ToneMasterTheme {
                 var status by remember { statusState }
+                LaunchedEffect(Unit) {
+                    val savedSession = TmSession.get(this@MainActivity)
+                    val accessToken = savedSession?.optString("access_token").orEmpty()
+                    if (accessToken.isNotBlank()) {
+                        ioExecutor.execute {
+                            val result = TmApi.sync(NativeLicenceManager.deviceId(this@MainActivity), accessToken)
+                            runOnUiThread {
+                                if (result.ok) {
+                                    val activationCode = result.json.optString("activationCode")
+                                    if (activationCode.isNotBlank()) {
+                                        val unlocked = NativeLicenceManager.activate(this@MainActivity, activationCode)
+                                        status = if (unlocked.active) "TONEMASTER PURCHASE VERIFIED • UNLOCKED" else unlocked.message
+                                    } else if (NativeLicenceManager.current(this@MainActivity).active) {
+                                        status = "TONEMASTER LICENCE ACTIVE"
+                                    }
+                                } else {
+                                    status = "OFFLINE • CLOUD LICENCE CHECK PENDING"
+                                }
+                            }
+                        }
+                    }
+                }
                 var activeSlots by remember { mutableStateOf(InstrumentLayerSettings.getActiveSlots(this)) }
                 var performanceMode by remember { mutableIntStateOf(InstrumentLayerSettings.getPerformanceMode(this)) }
                 var splitPoint by remember { mutableIntStateOf(InstrumentLayerSettings.getSplitPoint(this)) }
