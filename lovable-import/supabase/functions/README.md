@@ -60,7 +60,7 @@ A server-side revoke cannot instantly invalidate a key on a fully offline phone.
 
 ## Deploy and test
 After Lovable connects the Supabase project:
-1. Apply migrations 001 through 005 in order.
+1. Apply migrations 001 through 006 in order.
 2. Configure all server environment values.
 3. Deploy each function listed above.
 4. Verify auth and RLS with separate customer accounts and the owner account.
@@ -71,3 +71,6 @@ After Lovable connects the Supabase project:
 9. Only switch PAYPAL_ENV to live after all checks pass and business/payment-provider setup is complete.
 
 CI type-checks the TypeScript functions. CI type-checking does not prove that the connected Supabase policies, PayPal credentials, storage objects or live webhooks are configured correctly.
+
+## Customer account features
+The customer-account function returns only non-secret account metadata for the authenticated caller. update-profile validates display name and optional phone number. manage-devices supports customer device inventory and deactivation; deactivation also revokes any active licence on that device. customer-support-reply permits replies only to the caller's own non-closed ticket. Device revocations cannot take effect on an offline handset until its next server sync.
