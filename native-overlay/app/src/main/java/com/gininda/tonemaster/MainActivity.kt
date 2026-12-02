@@ -102,8 +102,13 @@ class MainActivity : ComponentActivity() {
                         val firstSlot = padFiles.size
                         Thread {
                             val imported = NativeBeatImporter.import(this@MainActivity, selectedUris)
-                            val loaded = imported.files.take(availableSlots).mapIndexedNotNull { index, file ->
-                                if (NativeEngine.loadPad(firstSlot + index, file.absolutePath)) file else null
+                            val loaded = mutableListOf<File>()
+                            var slot = firstSlot
+                            imported.files.forEach { file ->
+                                if (slot < 20 && NativeEngine.loadPad(slot, file.absolutePath)) {
+                                    loaded.add(file)
+                                    slot++
+                                }
                             }
                             runOnUiThread { padFiles.addAll(loaded) }
                         }.start()
