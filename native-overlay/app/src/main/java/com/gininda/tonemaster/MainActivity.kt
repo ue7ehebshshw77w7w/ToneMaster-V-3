@@ -23,7 +23,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -45,12 +44,13 @@ import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val statusState = mutableStateOf("Preparing native audio engine…")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             ToneMasterTheme {
-                var status by remember { mutableStateOf("Preparing native audio engine…") }
+                var status by remember { statusState }
                 var activeSlots by remember { mutableStateOf(InstrumentLayerSettings.getActiveSlots(this)) }
                 val gains = remember {
                     mutableStateListOf<Float>().apply {
@@ -180,11 +180,9 @@ class MainActivity : ComponentActivity() {
             val loaded = if (started) NativePackImporter.loadInstalled(this) else 0
             InstrumentLayerSettings.restore(this)
             runOnUiThread {
-                // Keep the status short enough for the landscape header.
                 val engineStatus = if (started) "AUDIO READY" else "NATIVE AUDIO UNAVAILABLE"
                 val packStatus = if (loaded > 0) " · $loaded samples loaded" else " · Import an instrument pack"
-                // The Compose status is initialized independently; the UI will show this on next resume.
-                window.decorView.contentDescription = engineStatus + packStatus
+                statusState.value = engineStatus + packStatus
             }
         }
     }
