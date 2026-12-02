@@ -101,7 +101,7 @@ object NativeLibraryInstaller {
                 if (installedBeats.exists() && !installedBeats.renameTo(beatBackup)) {
                     throw IllegalStateException("Could not safely replace the installed beat library")
                 }
-                if (!committedBeats.copyRecursively(installedBeats, overwrite = true).exists()) {
+                if (!committedBeats.renameTo(installedBeats)) {
                     if (beatBackup.exists()) beatBackup.renameTo(installedBeats)
                     throw IllegalStateException("Could not publish the installed beat library")
                 }
