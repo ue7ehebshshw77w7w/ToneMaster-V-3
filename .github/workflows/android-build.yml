@@ -30,8 +30,8 @@ jobs:
           mkdir -p _project
           unzip -q ToneMaster-V3-M1.zip -d _project
           test -f _project/ToneMaster-V3/settings.gradle.kts
-          # Apply maintained native implementation over the original starter archive.
-          cp -R native-overlay/. _project/ToneMaster-V3/
+          # Keep the untouched V16 project available for source inspection.
+          test -f _project/ToneMaster-V3/app/src/main/AndroidManifest.xml
 
       - name: Inspect MIDI and audio engine structure
         working-directory: _project/ToneMaster-V3
@@ -65,6 +65,9 @@ jobs:
             _project/ToneMaster-V3/gradle.properties
             _project/ToneMaster-V3/settings.gradle.kts
           if-no-files-found: error
+      - name: Apply native engine overlay (temporary build validation only)
+        run: cp -R native-overlay/. _project/ToneMaster-V3/
+
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
