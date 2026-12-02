@@ -38,6 +38,16 @@ jobs:
           grep -RInE 'Midi|MIDI|AudioTrack|AudioManager|Oboe|AAudio|JNI|native' app/src --include='*.kt' --include='*.java' --include='*.cpp' --include='*.h' --include='*.hpp' || true
           echo '--- Native build configuration ---'
           find . -maxdepth 5 \( -name 'CMakeLists.txt' -o -name 'build.gradle*' \) -type f -print
+          echo '--- NativeEngine.kt ---'
+          cat app/src/main/java/com/gininda/tonemaster/audio/NativeEngine.kt
+          echo '--- tonemaster_jni.cpp ---'
+          cat app/src/main/cpp/tonemaster_jni.cpp
+          echo '--- CMakeLists.txt ---'
+          cat app/src/main/cpp/CMakeLists.txt
+          echo '--- app/build.gradle.kts ---'
+          cat app/build.gradle.kts
+          echo '--- AndroidManifest.xml ---'
+          cat app/src/main/AndroidManifest.xml
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
