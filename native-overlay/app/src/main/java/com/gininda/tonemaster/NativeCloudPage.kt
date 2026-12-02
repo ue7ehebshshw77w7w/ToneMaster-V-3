@@ -154,9 +154,67 @@ fun NativeCloudPage(context:Context,executor:ExecutorService,onStatus:(String)->
     }
    }){Text("SYNC AND UNLOCK")}
    OutlinedButton(enabled=!busy,onClick={TmSession.clear(context);session=null;message="Signed out. Offline audio remains available."}){Text("SIGN OUT")}
+   AccountDeviceManager(context, executor, session?.optString("access_token").orEmpty())
   }
   Text(if(licence.active)"APP STATUS: UNLOCKED" else "APP STATUS: NOT YET UNLOCKED",color=if(licence.active)Color(0xFF65D6A5) else Color(0xFFFFC17D),fontSize=12.sp)
   Text("New PayPal purchases unlock automatically after payment confirmation. Previously purchased devices unlock after the owner verifies the Device ID. No customer licence key entry is needed.",color=Color(0xFF8796AC),fontSize=10.sp)
   if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+ }
+}
+
+
+@Composable
+private fun AccountDeviceManager(context: Context, executor: ExecutorService, token: String) {
+ var devices by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+ var loading by remember { mutableStateOf(false) }
+ var status by remember { mutableStateOf("One account supports up to 3 active devices: for example your phone, tablet and PC.") }
+ val handler = remember { Handler(Looper.getMainLooper()) }
+ fun refresh() {
+  if (loading || token.isBlank()) return
+  loading = true
+  executor.execute {
+   val result = TmApi.call("functions/v1/manage-devices", token=token)
+   handler.post {
+    loading = false
+    if (result.ok) {
+     val array = result.json.optJSONArray("devices")
+     devices = if (array == null) emptyList() else (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+     status = "Active devices: ${devices.count { it.isNull("revoked_at") }} of 3"
+    } else status = result.error
+   }
+  }
+ }
+ LaunchedEffect(token) { refresh() }
+ Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+  Text("YOUR DEVICES", color = Color.White, fontSize = 14.sp)
+  Text(status, color = Color(0xFFB8C5D8), fontSize = 10.sp)
+  OutlinedButton(enabled = !loading, onClick = { refresh() }) { Text(if (loading) "CHECKING…" else "REFRESH DEVICES") }
+  devices.forEach { device ->
+   val revoked = !device.isNull("revoked_at")
+   val label = device.optString("device_label").ifBlank { device.optString("platform").uppercase() + " device" }
+   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Column(Modifier.weight(1f)) {
+     Text(label, color = Color.White, fontSize = 11.sp)
+     Text(device.optString("platform") + " • " + device.optString("device_code"), color = Color(0xFF8796AC), fontSize = 9.sp)
+     Text(if (revoked) "DEACTIVATED" else "ACTIVE", color = if (revoked) Color(0xFFFFA04D) else Color(0xFF65D6A5), fontSize = 9.sp)
+    }
+    if (!revoked && device.optString("id").isNotBlank()) {
+     TextButton(enabled = !loading, onClick = {
+      loading = true
+      val id = device.optString("id")
+      executor.execute {
+       val result = TmApi.call("functions/v1/manage-devices", method="POST",
+        body=JSONObject().put("deviceId",id).put("reason","Customer removed device from account settings"),token=token)
+       handler.post {
+        loading = false
+        status = if (result.ok) "Device deactivated. Refreshing device list…" else result.error
+        if (result.ok) refresh()
+       }
+      }
+     }) { Text("REMOVE", color = Color(0xFFFFA04D), fontSize = 10.sp) }
+    }
+   }
+   Divider(color = Color(0xFF253247))
+  }
  }
 }
