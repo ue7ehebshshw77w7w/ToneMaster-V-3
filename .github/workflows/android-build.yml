@@ -50,10 +50,12 @@ jobs:
             echo "::warning::E500 archive parts are not in the repository. Building APKs without the bundled E500 samples."
           fi
 
-      - name: Verify app has no backend or network dependency
+      - name: Verify cloud integration uses public credentials only
         working-directory: _project/ToneMaster-V3
         run: |
-          ! grep -RInE 'supabase|firebase|google-services|INTERNET' app/src/main app/build.gradle.kts
+          ! grep -RInE 'SUPABASE_SERVICE_ROLE_KEY|service_role|PAYPAL_CLIENT_SECRET|TONEMASTER_ED25519_PRIVATE_KEY' app/src/main app/build.gradle.kts
+          ! grep -RInE 'firebase|google-services' app/src/main app/build.gradle.kts
+          grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
           grep -q 'screenOrientation="sensorLandscape"' app/src/main/AndroidManifest.xml
 
       - name: Set up Gradle
