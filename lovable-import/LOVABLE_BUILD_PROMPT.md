@@ -70,7 +70,7 @@ Implement Supabase Edge Functions (or equivalent Lovable server functions), with
 - Add tests for RLS boundaries, webhook replay, incorrect signatures, cross-user access, device binding and entitlement download checks.
 
 ## Android integration contract
-The native app will later be configured with Lovable/Supabase project URL and anon/public key only. Do not put secrets in Android. The app needs endpoints/contracts for account sign-in and registration via Supabase Auth; sync current device ID and app version; get customer licence state; request/activate a licence for current device; list published instrument/beat packs; obtain short-lived authorised download URLs; check app update metadata; list announcements and support status. Keep offline keyboard/audio working if internet is unavailable. Backend features must fail gracefully and must not block local sound playback.
+The native app will later be configured with Lovable/Supabase project URL and anon/public key only. Do not put secrets in Android. The app needs endpoints/contracts for account sign-in and registration via Supabase Auth; sync current device ID and app version through the sync-device function, returning current licence/device status; get customer licence state; request/activate a licence for current device; list published instrument/beat packs; obtain short-lived authorised download URLs; check app update metadata; list announcements and support status. Keep offline keyboard/audio working if internet is unavailable. Backend features must fail gracefully and must not block local sound playback.
 
 ## Delivery checklist
 - Working database schema and migrations applied.
