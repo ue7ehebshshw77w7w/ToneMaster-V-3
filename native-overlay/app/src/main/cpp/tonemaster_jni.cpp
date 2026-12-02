@@ -99,7 +99,7 @@ public:
                             const float frac = static_cast<float>(voice.samplePosition - static_cast<double>(index));
                             const float a = data[index], b = data[index + 1];
                             mixed += (a + (b - a) * frac) * voice.envelope;
-                            voice.samplePosition += voice.sampleStep;
+                            voice.samplePosition += (static_cast<double>(voice.sample->sampleRate) / sr) * voice.sampleStep;
                         } else {
                             voice.sample = nullptr;
                         }
@@ -147,8 +147,7 @@ public:
         selected->usesSample = selected->sample != nullptr;
         selected->samplePosition = 0.0;
         selected->sampleStep = selected->sample
-            ? (static_cast<double>(selected->sample->sampleRate) / 48000.0) *
-              std::pow(2.0, (static_cast<double>(midi) - selected->sample->rootMidi) / 12.0)
+            ? std::pow(2.0, (static_cast<double>(midi) - selected->sample->rootMidi) / 12.0)
             : 1.0;
         selected->gate.store(true, std::memory_order_release);
     }
