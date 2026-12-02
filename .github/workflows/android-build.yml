@@ -53,7 +53,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ToneMaster-source-snapshot
-          path: _project/ToneMaster-V3/app/src/**
+          path: |
+            _project/ToneMaster-V3/app/src/**
+            _project/ToneMaster-V3/*.gradle*
+            _project/ToneMaster-V3/gradle/**
+            _project/ToneMaster-V3/gradle.properties
+            _project/ToneMaster-V3/settings.gradle.kts
           if-no-files-found: error
 
       - name: Set up Gradle
