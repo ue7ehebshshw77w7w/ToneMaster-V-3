@@ -15,11 +15,11 @@ public:
     float phase = 0.0f;
     float envelope = 0.0f;
 
-    oboe::DataCallbackResult onAudioReady(oboe::AudioStream*, void* audioData, int32_t frames) override {
+    oboe::DataCallbackResult onAudioReady(oboe::AudioStream* audioStream, void* audioData, int32_t frames) override {
         auto* out = static_cast<float*>(audioData);
         const float hz = frequency.load(std::memory_order_relaxed);
         const float target = gate.load(std::memory_order_relaxed) ? velocity.load(std::memory_order_relaxed) : 0.0f;
-        const float sr = 48000.0f;
+        const float sr = static_cast<float>(audioStream->getSampleRate());
         const float step = hz > 0.0f ? 6.28318530718f * hz / sr : 0.0f;
         for (int32_t i = 0; i < frames; ++i) {
             const float coeff = target > envelope ? 0.0045f : 0.0008f;
@@ -33,7 +33,7 @@ public:
         return oboe::DataCallbackResult::Continue;
     }
 };
-std::unique_ptr<oboe::AudioStream> stream;
+std::shared_ptr<oboe::AudioStream> stream;
 std::shared_ptr<ToneCallback> callback;
 std::mutex streamMutex;
 
