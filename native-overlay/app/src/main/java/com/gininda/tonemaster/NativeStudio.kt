@@ -139,7 +139,9 @@ object NativeProjectStore {
     fun open(context: Context, name: String): NativeProject? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val library = try { JSONObject(prefs.getString(LIBRARY, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
-        val raw = library.optString(name, null) ?: return null
+        if (!library.has(name)) return null
+        val raw = library.optString(name)
+        if (raw.isBlank()) return null
         val project = decode(raw)
         prefs.edit().putString(ACTIVE, raw).apply()
         return project
