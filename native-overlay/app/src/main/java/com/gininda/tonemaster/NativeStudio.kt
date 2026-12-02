@@ -167,7 +167,7 @@ class NativeProjectTransport(private val project: () -> NativeProject) {
 @Composable
 fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
     var project by remember { mutableStateOf(NativeProjectStore.load(context)) }
-    var playing by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }\n    var recording by remember { mutableStateOf(false) }
     var selectedTrack by remember { mutableIntStateOf(0) }
     val transport = remember { NativeProjectTransport { project } }
     DisposableEffect(Unit) { onDispose { transport.close() } }
@@ -184,7 +184,7 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
                 Text(if (playing) "STOP" else "PLAY")
             }
             OutlinedButton(onClick = { update(project.copy(name = "Untitled project", tracks = emptyList())); selectedTrack = 0 }) { Text("NEW") }
-            Button(onClick = { NativeProjectStore.save(context, project); onStatus("PROJECT SAVED") }) { Text("SAVE") }
+            Button(onClick = { NativeProjectStore.save(context, project); onStatus("PROJECT SAVED") }) { Text("SAVE") }\n            Button(enabled = !playing && (trackForRecording(project, selectedTrack) != null || recording), onClick = {\n                if (!recording) { NativeMidiRecorder.start(project.bpm); recording = true; onStatus("RECORDING MIDI PERFORMANCE") }\n                else {\n                    val events = NativeMidiRecorder.finish(project.quant); recording = false\n                    val index = selectedTrack.coerceIn(0, (project.tracks.size - 1).coerceAtLeast(0))\n                    val chosen = project.tracks.getOrNull(index)\n                    if (chosen != null && !chosen.isBeat) { update(project.copy(tracks = project.tracks.mapIndexed { i, t -> if (i == index) t.copy(events = (t.events + events).sortedBy { it.beat }) else t })); onStatus("${events.size} NOTES RECORDED") }\n                    else onStatus("SELECT AN INSTRUMENT TRACK FIRST")\n                }\n            }) { Text(if (recording) "STOP REC" else "REC") }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("BPM ${project.bpm}", color = Color.White, fontSize = 11.sp)
