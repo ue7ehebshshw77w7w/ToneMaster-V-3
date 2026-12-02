@@ -149,7 +149,7 @@ struct Voice {
 enum class CommandType : int { NoteOn = 1, NoteOff = 2, PadTrigger = 3, LoopStart = 4, LoopStop = 5, Sustain = 6, PadTriggerQuantized = 7 };
 struct AudioCommand { CommandType type; int midi; int velocity; int channel = 0; };
 class CommandQueue {
-    static constexpr size_t kCapacity = 256;
+    static constexpr size_t kCapacity = 1024;
     struct Slot { std::atomic<size_t> sequence{0}; AudioCommand command{}; };
     std::array<Slot, kCapacity> slots{};
     std::atomic<size_t> enqueuePosition{0};
@@ -189,6 +189,8 @@ public:
     std::array<Voice, kVoiceCount> voices;
     std::atomic<unsigned int> nextVoice{0};
     CommandQueue commands;
+    // If a saturated command queue drops a release, force a safe voice release on the audio thread.
+    std::atomic<bool> emergencyAllNotesOff{false};
     float modulationPhase = 0.0f;
     struct PadVoice { const Sample* sample = nullptr; double position = 0.0; bool playing = false; };
     std::array<PadVoice, 20> pads{};
@@ -288,7 +290,9 @@ public:
         }
     }
     void setSustain(int channel, bool enabled) {
-        if (channel >= 0 && channel <= 15) commands.push({CommandType::Sustain, 0, enabled ? 1 : 0, channel});
+        if (channel < 0 || channel > 15) return;
+        if (!commands.push({CommandType::Sustain, 0, enabled ? 1 : 0, channel}) && !enabled)
+            emergencyAllNotesOff.store(true, std::memory_order_release);
     }
     void setSustainAll(bool enabled) {
         for (int channel = 0; channel < 16; ++channel) setSustain(channel, enabled);
@@ -308,6 +312,11 @@ public:
             }
             else if (command.type == CommandType::LoopStart) { loopSample = gLoopLookup.load(std::memory_order_acquire); loopPosition = 0.0; loopPlaying = loopSample != nullptr; }
             else if (command.type == CommandType::LoopStop) { loopPlaying = false; loopPosition = 0.0; }
+        }
+        if (emergencyAllNotesOff.exchange(false, std::memory_order_acq_rel)) {
+            for (auto& voice : voices) { voice.gate = false; voice.keyDown = false; }
+            for (int channel = 0; channel < 16; ++channel)
+                gSustain[channel].store(false, std::memory_order_relaxed);
         }
     }
 
@@ -399,7 +408,8 @@ public:
     }
     void noteOff(int midi, int channel = 0) {
         if (midi < 0 || midi > 127 || channel < 0 || channel > 15) return;
-        commands.push({CommandType::NoteOff, midi, 0, channel});
+        if (!commands.push({CommandType::NoteOff, midi, 0, channel}))
+            emergencyAllNotesOff.store(true, std::memory_order_release);
     }
     void triggerPad(int pad) { if (pad >= 0 && pad < 20) commands.push({CommandType::PadTrigger, pad, 127}); }
     void triggerPadQuantized(int pad, int bpm) { if (pad >= 0 && pad < 20 && bpm >= 40 && bpm <= 240) commands.push({CommandType::PadTriggerQuantized, pad, bpm}); }
