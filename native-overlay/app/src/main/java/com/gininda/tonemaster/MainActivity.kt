@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -97,26 +98,44 @@ class MainActivity : ComponentActivity() {
 
 
 
-                Column(Modifier.fillMaxSize().background(Color(0xFF080D18)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("TONEMASTER", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                            Text("V3  •  OFFLINE MUSIC WORKSTATION", color = Color(0xFFFF9A45), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Surface(color = Color(0xFF102B35), shape = RoundedCornerShape(30.dp)) {
-                            Text(status, color = Color(0xFF8DE8D1), fontSize = 9.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), maxLines = 2)
-                        }
-                    }
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ", "STUDIO", "LIBRARY", "LICENCE", "ACCOUNT").forEach { item ->
-                            Button(onClick = { page = if (!NativeLibraryInstaller.isInstalled(this@MainActivity) && item !in listOf("LIBRARY", "ACCOUNT")) "LIBRARY" else item }, shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = if (page == item) Color(0xFF176B9B) else Color(0xFF182337)),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-                                Text(item, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.fillMaxSize().background(Color(0xFF070A10)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF101824),
+                        shape = RoundedCornerShape(22.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF24364B))
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(color = Color(0xFF123B58), shape = RoundedCornerShape(12.dp)) {
+                                Text("TM", color = Color(0xFF67D8FF), fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                            }
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text("TONE MASTER", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
+                                Text("GININDA MUSIC  •  PERFORMANCE WORKSTATION", color = Color(0xFF69C9F2), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            }
+                            Surface(color = Color(0xFF102B2B), shape = RoundedCornerShape(30.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1D5550))) {
+                                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(7.dp).background(Color(0xFF55E0B5), RoundedCornerShape(50)))
+                                    Text(status, color = Color(0xFF9CEAD8), fontSize = 9.sp, modifier = Modifier.padding(start = 7.dp), maxLines = 2)
+                                }
                             }
                         }
-                        Spacer(Modifier.weight(1f))
-                        Text("MIDI • USB", color = Color(0xFF8DE8D1), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ", "STUDIO", "LIBRARY", "LICENCE", "ACCOUNT").forEach { item ->
+                            val selected = page == item
+                            Surface(
+                                modifier = Modifier.clickable { page = if (!NativeLibraryInstaller.isInstalled(this@MainActivity) && item !in listOf("LIBRARY", "ACCOUNT")) "LIBRARY" else item },
+                                color = if (selected) Color(0xFF126A9A) else Color(0xFF111A27),
+                                shape = RoundedCornerShape(13.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Color(0xFF45B9EF) else Color(0xFF243348))
+                            ) {
+                                Text(item, color = if (selected) Color.White else Color(0xFF9AAEC2), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .6.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                            }
+                        }
+                        Surface(color = Color(0xFF102B35), shape = RoundedCornerShape(12.dp)) {
+                            Text("USB MIDI", color = Color(0xFF8DE8D1), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp))
+                        }
                     }
 
                     when (page) {
