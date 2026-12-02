@@ -145,3 +145,5 @@ jobs:
           name: ToneMaster-debug-signed-test-aab
           path: _project/ToneMaster-V3/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+
+# Re-run Android compile and APK packaging after automatic purchase unlock integration.
