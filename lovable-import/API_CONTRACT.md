@@ -119,3 +119,10 @@ Request:
   "appVersion": "3.0.0"
 }
 Response includes registration state, current server-side licence status, expiry and server check time. A revoked or expired status must be synchronised into the app when online; offline clients cannot know about a new server-side revocation until they reconnect.
+
+## Customer account and device endpoints
+- GET /customer-account: authenticated; returns only the caller's profile, devices, licence status metadata, payment history and purchased pack entitlements. It never returns signed licence payloads, signatures, hashes or payment-provider payloads.
+- PATCH /update-profile: authenticated; update display name and optional phone number with server-side validation.
+- GET /manage-devices: authenticated; list only the caller's registered devices.
+- POST /manage-devices: authenticated; deactivate one of the caller's devices and revoke active licences assigned to it. Offline devices receive the revocation when they next sync.
+- POST /customer-support-reply: authenticated; append a reply only to the caller's own non-closed support ticket. Customer messages are rate limited.
