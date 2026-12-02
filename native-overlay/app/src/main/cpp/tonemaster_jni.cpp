@@ -69,6 +69,7 @@ struct Voice {
     std::atomic<float> velocity{0.0f};
     std::atomic<bool> gate{false};
     const Sample* sample = nullptr;
+    bool usesSample = false;
     double samplePosition = 0.0;
     float phase = 0.0f;
     float envelope = 0.0f;
@@ -89,7 +90,8 @@ public:
                 const float coeff = target > voice.envelope ? 0.0045f : 0.0008f;
                 voice.envelope += (target - voice.envelope) * coeff;
                 if (voice.envelope > 0.0001f) {
-                    if (voice.sample && !voice.sample->data.empty()) {
+                    if (voice.usesSample) {
+                        if (voice.sample && !voice.sample->data.empty()) {
                         const auto& data = voice.sample->data;
                         const size_t index = static_cast<size_t>(voice.samplePosition);
                         if (index + 1 < data.size()) {
@@ -111,6 +113,7 @@ public:
                 } else if (voice.envelope <= 0.0001f) {
                     voice.envelope = 0.0f;
                     voice.sample = nullptr;
+                    voice.usesSample = false;
                 }
             }
             mixed *= 0.22f / std::sqrt(static_cast<float>(kVoiceCount));
@@ -130,6 +133,7 @@ public:
         selected->frequency.store(hz, std::memory_order_relaxed);
         selected->velocity.store(std::clamp(static_cast<float>(velocity) / 127.0f, 0.0f, 1.0f), std::memory_order_relaxed);
         selected->sample = (midi >= 0 && midi < 128) ? gSampleLookup[midi].load(std::memory_order_acquire) : nullptr;
+        selected->usesSample = selected->sample != nullptr;
         selected->samplePosition = 0.0;
         selected->gate.store(true, std::memory_order_release);
     }
