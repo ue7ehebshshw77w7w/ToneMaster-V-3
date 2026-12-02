@@ -30,43 +30,92 @@ std::array<std::atomic<bool>, 16> gSustain{};
 uint16_t u16(const unsigned char* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
 uint32_t u32(const unsigned char* p) { return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24); }
 
-std::unique_ptr<Sample> readPcm16Wav(const char* path) {
+std::unique_ptr<Sample> readWavSample(const char* path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return nullptr;
     unsigned char header[12];
-    if (!in.read(reinterpret_cast<char*>(header), 12) || std::memcmp(header, "RIFF", 4) || std::memcmp(header + 8, "WAVE", 4)) return nullptr;
-    uint16_t format = 0, channels = 0, bits = 0;
+    if (!in.read(reinterpret_cast<char*>(header), 12) ||
+        std::memcmp(header, "RIFF", 4) != 0 ||
+        std::memcmp(header + 8, "WAVE", 4) != 0) return nullptr;
+
+    uint16_t format = 0, channels = 0, bits = 0, blockAlign = 0;
     uint32_t rate = 0;
-    std::vector<unsigned char> pcm;
+    std::vector<unsigned char> audioData;
+    constexpr uint32_t kMaxWavDataBytes = 512u * 1024u * 1024u;
+    constexpr uint32_t kMaxFormatChunkBytes = 4096u;
+
     while (in) {
         unsigned char chunk[8];
         if (!in.read(reinterpret_cast<char*>(chunk), 8)) break;
         const uint32_t size = u32(chunk + 4);
-        if (!std::memcmp(chunk, "fmt ", 4)) {
+        if (std::memcmp(chunk, "fmt ", 4) == 0) {
+            if (size < 16 || size > kMaxFormatChunkBytes) return nullptr;
             std::vector<unsigned char> fmt(size);
-            if (size < 16 || !in.read(reinterpret_cast<char*>(fmt.data()), size)) return nullptr;
-            format = u16(fmt.data()); channels = u16(fmt.data() + 2);
-            rate = u32(fmt.data() + 4); bits = u16(fmt.data() + 14);
-        } else if (!std::memcmp(chunk, "data", 4)) {
-            pcm.resize(size);
-            if (!in.read(reinterpret_cast<char*>(pcm.data()), size)) return nullptr;
+            if (!in.read(reinterpret_cast<char*>(fmt.data()), static_cast<std::streamsize>(size))) return nullptr;
+            format = u16(fmt.data());
+            channels = u16(fmt.data() + 2);
+            rate = u32(fmt.data() + 4);
+            blockAlign = u16(fmt.data() + 12);
+            bits = u16(fmt.data() + 14);
+        } else if (std::memcmp(chunk, "data", 4) == 0) {
+            if (size == 0 || size > kMaxWavDataBytes) return nullptr;
+            audioData.resize(size);
+            if (!in.read(reinterpret_cast<char*>(audioData.data()), static_cast<std::streamsize>(size))) return nullptr;
         } else {
-            in.seekg(size, std::ios::cur);
+            in.seekg(static_cast<std::streamoff>(size), std::ios::cur);
+            if (!in) return nullptr;
         }
-        if (size & 1) in.seekg(1, std::ios::cur);
-        if (!pcm.empty() && format != 0) break;
+        if (size & 1u) {
+            in.seekg(1, std::ios::cur);
+            if (!in) return nullptr;
+        }
+        if (!audioData.empty() && format != 0) break;
     }
-    if (format != 1 || bits != 16 || (channels != 1 && channels != 2) || rate == 0 || pcm.empty()) return nullptr;
-    const size_t frames = pcm.size() / (2 * channels);
+
+    const bool integerPcm = format == 1 && (bits == 16 || bits == 24 || bits == 32);
+    const bool floatPcm = format == 3 && bits == 32;
+    if ((!integerPcm && !floatPcm) || (channels != 1 && channels != 2) ||
+        rate == 0 || rate > 384000 || audioData.empty()) return nullptr;
+
+    const size_t bytesPerSample = bits / 8;
+    const size_t bytesPerFrame = bytesPerSample * channels;
+    if (bytesPerFrame == 0 || blockAlign != bytesPerFrame ||
+        audioData.size() % bytesPerFrame != 0) return nullptr;
+
+    const size_t frames = audioData.size() / bytesPerFrame;
     auto sample = std::make_unique<Sample>();
     sample->sampleRate = static_cast<int>(rate);
     sample->data.resize(frames);
-    for (size_t i = 0; i < frames; ++i) {
-        const int16_t left = static_cast<int16_t>(u16(pcm.data() + i * channels * 2));
-        if (channels == 2) {
-            const int16_t right = static_cast<int16_t>(u16(pcm.data() + i * 4 + 2));
-            sample->data[i] = (static_cast<float>(left) + static_cast<float>(right)) / 65536.0f;
-        } else sample->data[i] = static_cast<float>(left) / 32768.0f;
+
+    auto decode = [&](const unsigned char* p) -> float {
+        if (format == 3) {
+            const uint32_t raw = u32(p);
+            float value = 0.0f;
+            std::memcpy(&value, &raw, sizeof(value));
+            return std::isfinite(value) ? std::clamp(value, -1.0f, 1.0f) : 0.0f;
+        }
+        if (bits == 16) {
+            return static_cast<float>(static_cast<int16_t>(u16(p))) / 32768.0f;
+        }
+        if (bits == 24) {
+            const uint32_t raw = static_cast<uint32_t>(p[0]) |
+                (static_cast<uint32_t>(p[1]) << 8) |
+                (static_cast<uint32_t>(p[2]) << 16);
+            const int32_t value = (raw & 0x800000u)
+                ? static_cast<int32_t>(raw | 0xFF000000u)
+                : static_cast<int32_t>(raw);
+            return static_cast<float>(value) / 8388608.0f;
+        }
+        const int32_t value = static_cast<int32_t>(u32(p));
+        return static_cast<float>(static_cast<double>(value) / 2147483648.0);
+    };
+
+    for (size_t frame = 0; frame < frames; ++frame) {
+        const unsigned char* frameData = audioData.data() + frame * bytesPerFrame;
+        const float left = decode(frameData);
+        sample->data[frame] = channels == 2
+            ? (left + decode(frameData + bytesPerSample)) * 0.5f
+            : left;
     }
     return sample;
 }
@@ -302,7 +351,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
     if (midi < 0 || midi > 127 || !path) return JNI_FALSE;
     const char* chars = env->GetStringUTFChars(path, nullptr);
     if (!chars) return JNI_FALSE;
-    auto sample = readPcm16Wav(chars);
+    auto sample = readWavSample(chars);
     env->ReleaseStringUTFChars(path, chars);
     if (!sample) return JNI_FALSE;
     sample->rootMidi = midi;
@@ -315,7 +364,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
     if (!path) return JNI_FALSE;
     const char* chars = env->GetStringUTFChars(path, nullptr);
     if (!chars) return JNI_FALSE;
-    auto sample = readPcm16Wav(chars);
+    auto sample = readWavSample(chars);
     env->ReleaseStringUTFChars(path, chars);
     if (!sample) return JNI_FALSE;
     const Sample* raw = sample.get();
@@ -333,7 +382,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
     if (pad < 0 || pad >= 20 || !path) return JNI_FALSE;
     const char* chars = env->GetStringUTFChars(path, nullptr);
     if (!chars) return JNI_FALSE;
-    auto sample = readPcm16Wav(chars);
+    auto sample = readWavSample(chars);
     env->ReleaseStringUTFChars(path, chars);
     if (!sample) return JNI_FALSE;
     const Sample* raw = sample.get();

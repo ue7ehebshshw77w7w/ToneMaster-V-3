@@ -99,23 +99,21 @@ object NativePackImporter {
                     out.write(buffer, 0, n)
                 }
             }
-            isPcm16Wav(target)
+            isWaveFile(target)
         } catch (_: Exception) {
             target.delete()
             false
         }
     }
 
-    /** Current Oboe loader accepts PCM16 mono/stereo RIFF WAV only; reject other formats clearly. */
-    private fun isPcm16Wav(file: File): Boolean {
+    /** The native decoder validates PCM16/24/32 integer and 32-bit float RIFF WAV audio. */
+    private fun isWaveFile(file: File): Boolean {
         return try {
             file.inputStream().use { input ->
-                val h = ByteArray(44)
-                if (input.read(h) < 44) return false
-                fun u16(i: Int) = (h[i].toInt() and 255) or ((h[i + 1].toInt() and 255) shl 8)
-                String(h, 0, 4, Charsets.US_ASCII) == "RIFF" &&
-                    String(h, 8, 4, Charsets.US_ASCII) == "WAVE" &&
-                    u16(20) == 1 && (u16(22) == 1 || u16(22) == 2) && u16(34) == 16
+                val h = ByteArray(12)
+                input.read(h) == 12 &&
+                    String(h, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                    String(h, 8, 4, Charsets.US_ASCII) == "WAVE"
             }
         } catch (_: Exception) { false }
     }
