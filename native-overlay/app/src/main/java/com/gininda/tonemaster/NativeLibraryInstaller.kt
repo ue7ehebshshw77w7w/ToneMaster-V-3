@@ -36,6 +36,10 @@ object NativeLibraryInstaller {
         return try {
             staging.deleteRecursively()
             staging.mkdirs()
+            // Preserve the currently installed beat library while staging updates.
+            val stagedBeats = File(staging, "beats")
+            val installedBeats = File(context.filesDir, "beats")
+            if (installedBeats.isDirectory) installedBeats.copyRecursively(stagedBeats, overwrite = true)
             onProgress(Progress("Checking your purchased sound library…", 3))
             val catalogue = request("$BASE/functions/v1/catalogue", "GET", null, accessToken)
             val packs = catalogue.optJSONArray("packs") ?: return Result(false, "The sound catalogue is unavailable.")
@@ -89,6 +93,20 @@ object NativeLibraryInstaller {
             onProgress(Progress("Finalising secure offline library…", 94))
             if (root.exists()) root.deleteRecursively()
             if (!staging.renameTo(root)) throw IllegalStateException("Could not finish saving the library")
+            // Publish staged beats only after the verified pack set has committed.
+            val committedBeats = File(root, "beats")
+            if (committedBeats.isDirectory) {
+                val beatBackup = File(context.filesDir, "beats_previous")
+                beatBackup.deleteRecursively()
+                if (installedBeats.exists() && !installedBeats.renameTo(beatBackup)) {
+                    throw IllegalStateException("Could not safely replace the installed beat library")
+                }
+                if (!committedBeats.copyRecursively(installedBeats, overwrite = true).exists()) {
+                    if (beatBackup.exists()) beatBackup.renameTo(installedBeats)
+                    throw IllegalStateException("Could not publish the installed beat library")
+                }
+                beatBackup.deleteRecursively()
+            }
             File(root, ".complete").writeText("1")
             context.getSharedPreferences("tm_library", Context.MODE_PRIVATE).edit()
                 .putBoolean("complete_v1", true).apply()
@@ -203,7 +221,7 @@ object NativeLibraryInstaller {
             }
         }
         if (kind.contains("beat")) {
-            val beatRoot = File(destination.parentFile?.parentFile, "beats")
+            val beatRoot = File(destination.parentFile, "beats")
             beatRoot.mkdirs()
             destination.walkTopDown().filter { it.isFile && it.extension.equals("wav", true) }.forEach { file ->
                 val lower = file.name.lowercase()
