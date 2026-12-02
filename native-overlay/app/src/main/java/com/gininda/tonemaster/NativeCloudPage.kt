@@ -32,7 +32,7 @@ import javax.crypto.spec.GCMParameterSpec
 private const val TM_URL="https://xgxkdyaorhgrisrawxhu.supabase.co"
 private const val TM_PUBLIC_KEY="sb_publishable_PD4roiPYCa0MPHaLCU3dOQ_YN8E5bo1"
 
-private object TmSession {
+internal object TmSession {
  private const val PREF="tm_cloud_auth"
  private const val ITEM="session"
  private const val ALIAS="gininda.tonemaster.auth.v1"
@@ -61,7 +61,7 @@ private object TmSession {
 }
 
 private data class TmHttp(val ok:Boolean,val status:Int,val json:JSONObject,val error:String)
-private object TmApi {
+internal object TmApi {
  fun call(path:String,method:String="GET",body:JSONObject?=null,token:String?=null):TmHttp {
   var conn:HttpURLConnection?=null
   return try{
