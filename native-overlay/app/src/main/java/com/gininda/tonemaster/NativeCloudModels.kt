@@ -13,6 +13,16 @@ data class NativeCloudConfig(
         projectUrl.startsWith("https://") &&
             projectUrl.removeSuffix("/").contains(".supabase.co") &&
             anonKey.isNotBlank()
+
+    /** Builds only public-client headers; a service-role key is never accepted here. */
+    fun publicHeaders(accessToken: String? = null): Map<String, String> {
+        require(isConfigured()) { "Cloud project is not configured." }
+        return buildMap {
+            put("apikey", anonKey)
+            put("Content-Type", "application/json")
+            if (!accessToken.isNullOrBlank()) put("Authorization", "Bearer $accessToken")
+        }
+    }
 }
 
 object NativeCloudRoutes {
