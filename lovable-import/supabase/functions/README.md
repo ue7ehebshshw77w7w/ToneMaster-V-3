@@ -42,7 +42,7 @@ Subscribe to:
 - PAYMENT.CAPTURE.REFUNDED
 - PAYMENT.CAPTURE.REVERSED
 
-The handler verifies the transmission signature with PayPal before changing payment or licence records. Test duplicate webhook delivery and refund/reversal events in Sandbox.
+The handler verifies the transmission signature with PayPal and checks capture amount, currency and capture ID against the server-created order before changing payment or licence records. The PayPal webhook validates the capture amount and currency against the server-created order before marking it completed; activation independently checks the paid amount against the current product price. Test duplicate webhook delivery and refund/reversal events in Sandbox.
 
 ## Pack and release upload flow
 1. An authenticated admin uploads the ZIP/APK/AAB directly to the private tonemaster-private bucket. Storage RLS permits only admins.
