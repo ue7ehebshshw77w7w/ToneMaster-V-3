@@ -70,6 +70,23 @@ jobs:
           unzip -p app/src/main/assets/instruments/e500-fretless-pack.zip manifest.json > /tmp/e500-manifest.json
           python3 -c "import json; d=json.load(open('/tmp/e500-manifest.json')); assert d['instrument']['name']=='E500 Fretless Bass (No Modulation)'; assert len(d['samples'])==60; assert all(0 <= s['midiNote'] <= 127 for s in d['samples'])"
 
+      - name: Configure production release signing when secrets are available
+        env:
+          TM_RELEASE_KEYSTORE_BASE64: ${{ secrets.TM_RELEASE_KEYSTORE_BASE64 }}
+          TM_RELEASE_STORE_PASSWORD: ${{ secrets.TM_RELEASE_STORE_PASSWORD }}
+          TM_RELEASE_KEY_ALIAS: ${{ secrets.TM_RELEASE_KEY_ALIAS }}
+          TM_RELEASE_KEY_PASSWORD: ${{ secrets.TM_RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [[ -n "$TM_RELEASE_KEYSTORE_BASE64" ]]; then
+            echo "$TM_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tonemaster-release.jks"
+            echo "TM_RELEASE_STORE_FILE=$RUNNER_TEMP/tonemaster-release.jks" >> "$GITHUB_ENV"
+            echo "TM_RELEASE_SIGNING=production" >> "$GITHUB_ENV"
+          else
+            echo "TM_RELEASE_SIGNING=debug-fallback" >> "$GITHUB_ENV"
+            echo "::warning::No production keystore configured. Release artifacts are debug-signed and are NOT production releases."
+          fi
+
       - name: Run tests and build installable APKs
         working-directory: _project/ToneMaster-V3
         run: gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease bundleRelease
