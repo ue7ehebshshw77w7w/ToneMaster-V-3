@@ -27,6 +27,8 @@ import com.gininda.tonemaster.midi.AndroidMidiInput
 import com.gininda.tonemaster.ui.theme.TM
 import com.gininda.tonemaster.ui.theme.ToneMasterTheme
 import java.util.concurrent.Executors
+import java.io.File
+import java.io.FileOutputStream
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -50,6 +52,48 @@ class MainActivity : ComponentActivity() {
                 var modulation by remember { mutableFloatStateOf(0f) }
                 var pitchBend by remember { mutableFloatStateOf(0f) }
                 var master by remember { mutableFloatStateOf(0.85f) }
+                var selectedPad by remember { mutableIntStateOf(0) }
+                var loadedPads by remember { mutableStateOf(setOf<Int>()) }
+                var loopLoaded by remember { mutableStateOf(false) }
+                var loopPlaying by remember { mutableStateOf(false) }
+
+                val padLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+                    if (uri != null) {
+                        val pad = selectedPad
+                        status = "Loading beat pad ${pad + 1}…"
+                        ioExecutor.execute {
+                            val target = File(File(filesDir, "beats").apply { mkdirs() }, "pad_${(pad + 1).toString().padStart(2, '0')}.wav")
+                            val copied = try {
+                                contentResolver.openInputStream(uri)?.use { input ->
+                                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                                }
+                                NativeEngine.loadPad(pad, target.absolutePath)
+                            } catch (_: Exception) { false }
+                            runOnUiThread {
+                                if (copied) { loadedPads = loadedPads + pad; status = "PAD ${pad + 1} READY" }
+                                else status = "Could not load WAV pad"
+                            }
+                        }
+                    }
+                }
+                val loopLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+                    if (uri != null) {
+                        status = "Loading beat loop…"
+                        ioExecutor.execute {
+                            val target = File(File(filesDir, "beats").apply { mkdirs() }, "main_loop.wav")
+                            val copied = try {
+                                contentResolver.openInputStream(uri)?.use { input ->
+                                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                                }
+                                NativeEngine.loadLoop(target.absolutePath)
+                            } catch (_: Exception) { false }
+                            runOnUiThread {
+                                loopLoaded = copied
+                                status = if (copied) "BEAT LOOP READY" else "Could not load loop WAV"
+                            }
+                        }
+                    }
+                }
 
                 val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
                     if (uri != null) {
@@ -73,7 +117,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        listOf("KEYBOARD", "MIXER", "CONTROL").forEach { item ->
+                        listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS").forEach { item ->
                             Button(onClick = { page = item }, shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = if (page == item) Color(0xFF176B9B) else Color(0xFF182337)),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
@@ -172,6 +216,54 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 Text("Sample packs stay stored offline on this device after import.", color = Color(0xFF8796AC), fontSize = 10.sp)
+                            }
+                        }
+                        "BEATS" -> {
+                            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("BEAT STATION", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        Text("20 WAV ONE-SHOT PADS • OFFLINE", color = Color(0xFF8796AC), fontSize = 9.sp)
+                                    }
+                                    Button(onClick = { loopLauncher.launch(arrayOf("audio/wav", "audio/x-wav", "audio/*")) }) { Text("LOAD LOOP", fontSize = 10.sp) }
+                                    Button(onClick = {
+                                        if (loopLoaded) {
+                                            loopPlaying = !loopPlaying
+                                            NativeEngine.setLoopPlaying(loopPlaying)
+                                        }
+                                    }, enabled = loopLoaded, colors = ButtonDefaults.buttonColors(containerColor = if (loopPlaying) Color(0xFFB66A25) else Color(0xFF176B9B))) {
+                                        Text(if (loopPlaying) "STOP LOOP" else "PLAY LOOP", fontSize = 10.sp)
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    repeat(5) { column ->
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            repeat(4) { row ->
+                                                val pad = row * 5 + column
+                                                val ready = pad in loadedPads
+                                                Surface(modifier = Modifier.fillMaxWidth().height(65.dp), shape = RoundedCornerShape(13.dp),
+                                                    color = if (ready) Color(0xFF174D5A) else Color(0xFF182337),
+                                                    onClick = { if (ready) NativeEngine.triggerPad(pad) }) {
+                                                    Column(Modifier.fillMaxSize().padding(7.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                                        Text("PAD ${(pad + 1).toString().padStart(2, '0')}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                        Text(if (ready) "READY • TAP" else "EMPTY", color = if (ready) Color(0xFF8DE8D1) else Color(0xFF8796AC), fontSize = 8.sp)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Selected pad ${selectedPad + 1}", color = Color.White, fontSize = 11.sp)
+                                    Button(onClick = { padLauncher.launch(arrayOf("audio/wav", "audio/x-wav", "audio/*")) }) { Text("IMPORT WAV TO SELECTED PAD", fontSize = 9.sp) }
+                                    Text("Tap a pad to play it", color = Color(0xFF8796AC), fontSize = 9.sp)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    repeat(20) { pad ->
+                                        FilterChip(selected = selectedPad == pad, onClick = { selectedPad = pad }, label = { Text("${pad + 1}", fontSize = 8.sp) })
+                                    }
+                                }
+                                Text("Loop playback runs at original sample speed. Tempo stretching is not enabled yet.", color = Color(0xFFFFA04D), fontSize = 9.sp)
                             }
                         }
                         else -> {
