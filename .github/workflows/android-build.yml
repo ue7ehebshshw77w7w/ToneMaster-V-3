@@ -2,6 +2,13 @@ name: Android offline APK build
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'ToneMaster-V3-M1.zip'
+      - 'native-overlay/**'
+      - 'e500-fretless-pack.zip.part-*'
+      - 'app/**'
+      - '.github/workflows/android-build.yml'
   push:
     paths:
       - 'ToneMaster-V3-M1.zip'
