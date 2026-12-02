@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
                 var loopStatus by remember { mutableStateOf("No loop imported") }
                 var loopReady by remember { mutableStateOf(false) }
                 var loopPlaying by remember { mutableStateOf(false) }
+                val loopLibrary = remember { mutableStateListOf<File>() }
                 var bpm by remember { mutableFloatStateOf(120f) }
                 var octave by remember { mutableIntStateOf(0) }
                 var master by remember { mutableFloatStateOf(85f) }
@@ -80,16 +81,18 @@ class MainActivity : ComponentActivity() {
                         }.start()
                     }
                 }
-                val loopPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) {
+                val loopPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                    if (uris.isNotEmpty()) {
                         loopReady = false
                         loopPlaying = false
-                        loopStatus = "IMPORTING LOOP..."
+                        loopStatus = "IMPORTING LOOPS..."
                         Thread {
-                            val file = try { copyLoop(uri) } catch (_: Exception) { null }
+                            val imported = uris.mapNotNull { uri -> try { copyLoop(uri) } catch (_: Exception) { null } }
                             runOnUiThread {
+                                loopLibrary.addAll(imported)
+                                val file = imported.firstOrNull()
                                 if (file == null) loopStatus = "IMPORT FAILED"
-                                else prepareLoop(file, { loopReady = true; loopPlaying = false; loopStatus = file.name }, { loopReady = false; loopStatus = "UNSUPPORTED AUDIO FILE" })
+                                else prepareLoop(file, { loopReady = true; loopPlaying = false; loopStatus = file.name + " • " + loopLibrary.size + " LOOPS IN LIBRARY" }, { loopReady = false; loopStatus = "UNSUPPORTED AUDIO FILE" })
                             }
                         }.start()
                     }
@@ -160,6 +163,16 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }) { Text(if (loopPlaying) "PAUSE" else "PLAY") }
                                     OutlinedButton(enabled = loopReady, onClick = { loopPlayer?.pause(); loopPlayer?.seekTo(0); loopPlaying = false }) { Text("STOP") }
+                                }
+                                if (loopLibrary.isNotEmpty()) {
+                                    Text("LOOP LIBRARY • " + loopLibrary.size + " FILES", color = TM.Orange, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    loopLibrary.forEach { file ->
+                                        Text("▶  " + file.name, color = if (loopStatus.startsWith(file.name)) TM.Orange else TM.Text, fontSize = 10.sp,
+                                            modifier = Modifier.fillMaxWidth().clickable {
+                                                loopPlaying = false
+                                                prepareLoop(file, { loopReady = true; loopPlaying = false; loopStatus = file.name + " • " + loopLibrary.size + " LOOPS IN LIBRARY" }, { loopReady = false; loopStatus = "UNSUPPORTED AUDIO FILE" })
+                                            }.padding(vertical = 5.dp))
+                                    }
                                 }
                                 Text("PROJECT TEMPO  " + bpm.toInt() + " BPM", color = TM.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Slider(value = bpm, onValueChange = { bpm = it }, valueRange = 40f..240f)
