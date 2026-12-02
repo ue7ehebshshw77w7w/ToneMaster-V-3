@@ -49,10 +49,8 @@ class AndroidMidiInput(context: Context) : Closeable {
                         val isNoteOn = command == 0x90 && d2 > 0
                         synchronized(noteLock) {
                             if (isNoteOn) {
-                                val added = heldNotes.add(channelNote)
-                                val alreadyPlaying = heldNotes.any { it != channelNote && (it and 0x7F) == note }
-                                if (added && !alreadyPlaying) NativeEngine.noteOnChannel(note, d2, channel)
-                                else if (!added) NativeEngine.noteOnChannel(note, d2, channel)
+                                heldNotes.add(channelNote)
+                                NativeEngine.noteOnChannel(note, d2, channel)
                             } else {
                                 heldNotes.remove(channelNote)
                                 if (heldNotes.none { (it and 0x7F) == note && (it shr 7) == channel }) {
