@@ -34,14 +34,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NativeEngine.start()
+        val installedSamples = E500SampleInstaller.loadInstalled(this)
         setContent {
             ToneMasterTheme {
-                var sampleStatus by remember { mutableStateOf("NOT INSTALLED") }
+                var sampleStatus by remember { mutableStateOf(if (installedSamples > 0) "$installedSamples SAMPLES READY • OFFLINE" else "NOT INSTALLED") }
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) {
                         sampleStatus = "IMPORTING E500..."
                         Thread {
-                            val count = E500SampleInstaller.install(this@MainActivity, uri)
+                            val count = try { E500SampleInstaller.install(this@MainActivity, uri) } catch (_: Exception) { 0 }
                             runOnUiThread { sampleStatus = if (count > 0) "$count SAMPLES READY • OFFLINE" else "IMPORT FAILED — CHECK ZIP" }
                         }.start()
                     }
