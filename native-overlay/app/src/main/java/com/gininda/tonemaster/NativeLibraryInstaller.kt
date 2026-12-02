@@ -136,6 +136,7 @@ object NativeLibraryInstaller {
                 }
                 backupTone.deleteRecursively()
             }
+            File(root, "instrument_staging").deleteRecursively()
             File(root, ".complete").writeText("1")
             context.getSharedPreferences("tm_library", Context.MODE_PRIVATE).edit()
                 .putBoolean("complete_v1", true).apply()
