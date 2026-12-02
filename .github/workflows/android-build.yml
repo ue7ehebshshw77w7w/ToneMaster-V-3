@@ -36,10 +36,19 @@ jobs:
       - name: Apply native offline app sources
         run: cp -R native-overlay/. _project/ToneMaster-V3/
 
-      - name: Assemble bundled E500 instrument archive
+      - name: Assemble bundled E500 instrument archive when available
+        shell: bash
         run: |
+          shopt -s nullglob
+          parts=(e500-fretless-pack.zip.part-*)
           mkdir -p _project/ToneMaster-V3/app/src/main/assets/instruments
-          cat e500-fretless-pack.zip.part-* > _project/ToneMaster-V3/app/src/main/assets/instruments/e500-fretless-pack.zip
+          if [[ ${#parts[@]} -eq 5 ]]; then
+            cat "${parts[@]}" > _project/ToneMaster-V3/app/src/main/assets/instruments/e500-fretless-pack.zip
+            echo "E500_ARCHIVE_INCLUDED=true" >> "$GITHUB_ENV"
+          else
+            echo "E500_ARCHIVE_INCLUDED=false" >> "$GITHUB_ENV"
+            echo "::warning::E500 archive parts are not in the repository. Building APKs without the bundled E500 samples."
+          fi
 
       - name: Verify app has no backend or network dependency
         working-directory: _project/ToneMaster-V3
@@ -53,6 +62,7 @@ jobs:
           gradle-version: '8.9'
 
       - name: Verify bundled offline E500 instrument pack
+        if: env.E500_ARCHIVE_INCLUDED == 'true'
         working-directory: _project/ToneMaster-V3
         run: |
           test -s app/src/main/assets/instruments/e500-fretless-pack.zip
@@ -62,7 +72,7 @@ jobs:
 
       - name: Run tests and build installable APKs
         working-directory: _project/ToneMaster-V3
-        run: gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease
+        run: gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease bundleRelease
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -76,4 +86,11 @@ jobs:
         with:
           name: ToneMaster-offline-release-apk
           path: _project/ToneMaster-V3/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload Android App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ToneMaster-release-aab
+          path: _project/ToneMaster-V3/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
