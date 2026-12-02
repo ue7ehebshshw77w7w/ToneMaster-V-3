@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gininda.tonemaster.audio.InstrumentLayerSettings
 import com.gininda.tonemaster.audio.NativeEngine
+import com.gininda.tonemaster.midi.AndroidMidiInput
 import com.gininda.tonemaster.ui.theme.TM
 import com.gininda.tonemaster.ui.theme.ToneMasterTheme
 import java.util.concurrent.Executors
@@ -44,6 +45,7 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val statusState = mutableStateOf("Preparing native audio engine…")
+    private var midiInput: AndroidMidiInput? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -179,7 +181,10 @@ class MainActivity : ComponentActivity() {
             val loaded = if (started) NativePackImporter.loadInstalled(this) else 0
             InstrumentLayerSettings.restore(this)
             runOnUiThread {
-                val engineStatus = if (started) "AUDIO READY" else "NATIVE AUDIO UNAVAILABLE"
+                if (started) {
+                    midiInput = AndroidMidiInput(this).also { it.start() }
+                }
+                val engineStatus = if (started) "AUDIO READY · MIDI SCANNING" else "NATIVE AUDIO UNAVAILABLE"
                 val packStatus = if (loaded > 0) " · $loaded samples loaded" else " · Import an instrument pack"
                 statusState.value = engineStatus + packStatus
             }
@@ -187,6 +192,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        midiInput?.close()
+        midiInput = null
         ioExecutor.shutdown()
         super.onDestroy()
     }
