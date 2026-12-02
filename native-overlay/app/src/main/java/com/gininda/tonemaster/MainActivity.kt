@@ -265,8 +265,7 @@ class MainActivity : ComponentActivity() {
                                                 NativeEngine.setInstrumentGain(slot, value)
                                             }, onValueChangeFinished = { InstrumentLayerSettings.setSlotGain(this@MainActivity, slot, gains[slot]) }, modifier = Modifier.weight(1f))
                                             Text("${(gains[slot] * 100).roundToInt()}%", color = Color.White, fontSize = 10.sp)
-                                            Button(onClick = { importingSlot = slot; importLauncher.launch(arrayOf("*/*")) },
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)) { Text("LOAD WAV / ZIP", fontSize = 8.sp) }
+                                            Text("OWNER-MANAGED LIBRARY", color = Color(0xFF8DE8D1), fontSize = 8.sp)
                                         }
                                     }
                                 }
@@ -280,7 +279,7 @@ class MainActivity : ComponentActivity() {
                                         Text("BEAT STATION", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                         Text("20 WAV ONE-SHOT PADS • OFFLINE", color = Color(0xFF8796AC), fontSize = 9.sp)
                                     }
-                                    Button(onClick = { loopLauncher.launch(arrayOf("audio/wav", "audio/x-wav", "audio/*")) }) { Text("LOAD LOOP", fontSize = 10.sp) }
+                                    Text("LOOPS FROM YOUR INSTALLED LIBRARY", color = Color(0xFF8DE8D1), fontSize = 8.sp)
                                     Button(onClick = {
                                         if (loopLoaded) {
                                             loopPlaying = !loopPlaying
@@ -310,8 +309,8 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("Selected pad ${selectedPad + 1}", color = Color.White, fontSize = 11.sp)
-                                    Button(onClick = { padLauncher.launch(arrayOf("audio/wav", "audio/x-wav", "audio/*")) }) { Text("IMPORT WAV TO SELECTED PAD", fontSize = 9.sp) }
-                                    Text("Tap a pad to play it", color = Color(0xFF8796AC), fontSize = 9.sp)
+                                    Text("BEAT PACKS ARE MANAGED BY GININDA MUSIC", color = Color(0xFF8DE8D1), fontSize = 9.sp)
+                                    Text("Tap a loaded pad to play it", color = Color(0xFF8796AC), fontSize = 9.sp)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     repeat(20) { pad ->
