@@ -25,6 +25,7 @@ std::atomic<float> gTremoloDepth{0.0f};
 std::atomic<float> gMasterLevel{0.85f};
 std::atomic<float> gPitchBendSemitones{0.0f};
 std::atomic<float> gModWheelAmount{0.0f};
+std::atomic<bool> gSustain{false};
 
 uint16_t u16(const unsigned char* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
 uint32_t u32(const unsigned char* p) { return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24); }
@@ -75,6 +76,7 @@ struct Voice {
     float frequency = 0.0f;
     float velocity = 0.0f;
     bool gate = false;
+    bool keyDown = false;
     const Sample* sample = nullptr;
     bool usesSample = false;
     double samplePosition = 0.0;
@@ -154,9 +156,11 @@ public:
         selected->usesSample = selected->sample != nullptr;
         selected->samplePosition = 0.0;
         selected->sampleStep = selected->sample ? std::pow(2.0, (static_cast<double>(midi) - selected->sample->rootMidi) / 12.0) : 1.0;
+        selected->keyDown = true;
         selected->gate = true;
     }
-    void releaseVoice(int midi) { for (auto& voice : voices) if (voice.midi == midi) voice.gate = false; }
+    void releaseVoice(int midi) { for (auto& voice : voices) if (voice.midi == midi) { voice.keyDown = false; if (!gSustain.load(std::memory_order_relaxed)) voice.gate = false; } }
+    void setSustain(bool enabled) { gSustain.store(enabled, std::memory_order_relaxed); if (!enabled) for (auto& voice : voices) if (!voice.keyDown) voice.gate = false; }
     void drainCommands() {
         AudioCommand command{};
         while (commands.pop(command)) {
@@ -334,6 +338,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine
     std::lock_guard<std::mutex> lock(streamMutex);
     if (stream) { stream->requestStop(); stream->close(); stream.reset(); }
     callback.reset();
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetSustain(JNIEnv*, jobject, jboolean enabled) {
+    gSustain.store(enabled == JNI_TRUE, std::memory_order_relaxed);
+    std::shared_ptr<ToneCallback> target;
+    { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
+    if (target) target->setSustain(enabled == JNI_TRUE);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetModulation(JNIEnv*, jobject, jfloat vibrato, jfloat tremolo, jfloat master) {
     gVibratoDepth.store(std::clamp(vibrato, 0.0f, 1.0f), std::memory_order_relaxed);
