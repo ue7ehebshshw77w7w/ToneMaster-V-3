@@ -10,6 +10,8 @@ object InstrumentLayerSettings {
     private const val PREFS_NAME = "tonemaster_instrument_layers"
     private const val KEY_CHANNEL_PREFIX = "channel_mask_"
     private const val KEY_GAIN_PREFIX = "slot_gain_"
+    private const val KEY_MODE_PREFIX = "performance_mode_"
+    private const val KEY_SPLIT_PREFIX = "split_point_"
 
     fun setActiveSlots(context: Context, channel: Int, slots: Set<Int>): Boolean {
         if (channel !in 0..15 || slots.isEmpty() || slots.any { it !in 0..3 }) return false
@@ -39,6 +41,20 @@ object InstrumentLayerSettings {
         return (0..3).filter { (mask and (1 shl it)) != 0 }.toSet().ifEmpty { setOf(0) }
     }
 
+    fun setPerformanceMode(context: Context, channel: Int, mode: Int, splitPoint: Int): Boolean {
+        if (channel !in 0..15 || mode !in 0..5 || splitPoint !in 24..96) return false
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_MODE_PREFIX + channel, mode).putInt(KEY_SPLIT_PREFIX + channel, splitPoint).apply()
+        NativeEngine.setChannelPerformanceMode(channel, mode, splitPoint)
+        return true
+    }
+
+    fun getPerformanceMode(context: Context, channel: Int = 0): Int =
+        if (channel in 0..15) context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt(KEY_MODE_PREFIX + channel, 0).coerceIn(0, 5) else 0
+
+    fun getSplitPoint(context: Context, channel: Int = 0): Int =
+        if (channel in 0..15) context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt(KEY_SPLIT_PREFIX + channel, 60).coerceIn(24, 96) else 60
+
     fun getSlotGain(context: Context, slot: Int): Float {
         if (slot !in 0..3) return 1f
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -55,6 +71,11 @@ object InstrumentLayerSettings {
         for (slot in 0..3) {
             val gain = prefs.getFloat(KEY_GAIN_PREFIX + slot, 1f)
             NativeEngine.setInstrumentGain(slot, gain.coerceIn(0f, 1f))
+        }
+        for (channel in 0..15) {
+            val mode = prefs.getInt(KEY_MODE_PREFIX + channel, 0).coerceIn(0, 5)
+            val split = prefs.getInt(KEY_SPLIT_PREFIX + channel, 60).coerceIn(24, 96)
+            NativeEngine.setChannelPerformanceMode(channel, mode, split)
         }
     }
 }
