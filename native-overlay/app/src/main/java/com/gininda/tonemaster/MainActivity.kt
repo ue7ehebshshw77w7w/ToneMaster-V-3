@@ -3,11 +3,15 @@ package com.gininda.tonemaster
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,26 +28,27 @@ import com.gininda.tonemaster.ui.theme.ToneMasterTheme
 
 class MainActivity : ComponentActivity() {
     private var midiInput: AndroidMidiInput? = null
-
-    override fun onStart() {
-        super.onStart()
-        midiInput = AndroidMidiInput(this).also { it.start() }
-    }
-
-    override fun onStop() {
-        midiInput?.close()
-        midiInput = null
-        super.onStop()
-    }
+    override fun onStart() { super.onStart(); midiInput = AndroidMidiInput(this).also { it.start() } }
+    override fun onStop() { midiInput?.close(); midiInput = null; super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NativeEngine.start()
         setContent {
             ToneMasterTheme {
+                var sampleStatus by remember { mutableStateOf("NOT INSTALLED") }
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) {
+                        sampleStatus = "IMPORTING E500..."
+                        Thread {
+                            val count = E500SampleInstaller.install(this@MainActivity, uri)
+                            runOnUiThread { sampleStatus = if (count > 0) "$count SAMPLES READY • OFFLINE" else "IMPORT FAILED — CHECK ZIP" }
+                        }.start()
+                    }
+                }
                 Column(
                     Modifier.fillMaxSize().background(TM.Bg).padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("TONE", color = TM.Text, fontSize = 30.sp, fontWeight = FontWeight.Black)
@@ -53,29 +58,30 @@ class MainActivity : ComponentActivity() {
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatusPanel("ENGINE", if (NativeEngine.loaded) "OBOE READY" else "ENGINE ERROR")
-                        StatusPanel("SOUND", "TOUCH TO PLAY")
+                        StatusPanel("SOUND", sampleStatus)
                         StatusPanel("MODE", "USB MIDI + TOUCH")
                     }
+                    Button(onClick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
+                        Text("IMPORT E500 FRETLESS ZIP")
+                    }
+                    Text("Select the original E500 sample ZIP once. Samples are copied into app storage for offline playback.",
+                        color = TM.Muted, fontSize = 11.sp)
                     Text("PLAYABLE KEYBOARD  ·  TWO OCTAVES", color = TM.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     PianoKeyboard(Modifier.fillMaxWidth().weight(1f))
-                    Text("Native low-latency audio • USB MIDI input enabled • E500 samples to follow",
+                    Text("Oboe low-latency audio • Android USB MIDI • E500 WAV sample playback",
                         color = TM.Muted, fontSize = 11.sp)
                 }
             }
         }
     }
-
-    override fun onDestroy() {
-        NativeEngine.stop()
-        super.onDestroy()
-    }
+    override fun onDestroy() { NativeEngine.stop(); super.onDestroy() }
 }
 
 @Composable
 private fun RowScope.StatusPanel(title: String, value: String) {
     Column(Modifier.weight(1f).background(TM.Panel, RoundedCornerShape(8.dp)).padding(10.dp)) {
         Text(title, color = TM.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = TM.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = TM.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -88,13 +94,10 @@ private fun PianoKeyboard(modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier) {
         val whiteWidth = maxWidth / 14
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            whiteNotes.forEachIndexed { index, note ->
-                PianoKey(note, false, Modifier.weight(1f))
-            }
+            whiteNotes.forEach { note -> PianoKey(note, false, Modifier.weight(1f)) }
         }
         blackOffsets.forEachIndexed { index, offset ->
-            PianoKey(blackNotes[index], true,
-                Modifier.offset(x = whiteWidth * offset).width(whiteWidth * 0.62f).fillMaxHeight(0.62f))
+            PianoKey(blackNotes[index], true, Modifier.offset(x = whiteWidth * offset).width(whiteWidth * 0.62f).fillMaxHeight(0.62f))
         }
     }
 }
@@ -117,7 +120,6 @@ private fun PianoKey(note: Int, black: Boolean, modifier: Modifier = Modifier) {
         if (!black) Text(noteName(note), color = Color(0xFF26334B), fontSize = 9.sp, modifier = Modifier.padding(bottom = 7.dp))
     }
 }
-
 private fun noteName(note: Int): String {
     val names = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
     return names[note % 12] + (note / 12 - 1)
