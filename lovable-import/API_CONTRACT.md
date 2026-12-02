@@ -109,3 +109,5 @@ Cloud authentication, catalogue, purchases and downloads are optional online cap
 - POST /admin-publish-pack: admin-only; publishes a previously uploaded private ZIP after storage-path, file-size, metadata and SHA-256 format checks.
 - POST /admin-publish-release: admin-only; publishes a previously uploaded private APK/AAB release after storage-path, file-size, metadata and SHA-256 format checks.
 - Browser uploads must use the authenticated admin Supabase session and the private bucket's admin-only storage policy. Calculate SHA-256 before finalization. Android verifies the hash after downloading.
+
+- POST /admin-pack-entitlement: admin-only; grant or revoke a customer's access to a pack with a required reason and audit record.
