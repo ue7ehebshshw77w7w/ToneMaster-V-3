@@ -29,3 +29,9 @@ verify_jwt = true
 
 [functions.admin-licence-action]
 verify_jwt = true
+
+[functions.admin-publish-pack]
+verify_jwt = true
+
+[functions.admin-publish-release]
+verify_jwt = true
