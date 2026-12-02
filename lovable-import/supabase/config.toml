@@ -41,3 +41,15 @@ verify_jwt = true
 
 [functions.sync-device]
 verify_jwt = true
+
+[functions.manage-devices]
+verify_jwt = true
+
+[functions.customer-support-reply]
+verify_jwt = true
+
+[functions.customer-account]
+verify_jwt = true
+
+[functions.update-profile]
+verify_jwt = true
