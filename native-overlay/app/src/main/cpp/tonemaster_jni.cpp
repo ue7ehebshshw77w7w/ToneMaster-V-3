@@ -277,6 +277,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine
     gTremoloDepth.store(std::clamp(tremolo, 0.0f, 1.0f), std::memory_order_relaxed);
     gMasterLevel.store(std::clamp(master, 0.0f, 1.0f), std::memory_order_relaxed);
 }
-extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetPerformanceControls(JNIEnv*, jobject, jfloat pitchBendSemitones, jfloat modWheelAmount) {\n    gPitchBendSemitones.store(std::clamp(pitchBendSemitones, -2.0f, 2.0f), std::memory_order_relaxed);\n    gModWheelAmount.store(std::clamp(modWheelAmount, 0.0f, 1.0f), std::memory_order_relaxed);\n}\nextern "C" JNIEXPORT jstring JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeVersion(JNIEnv* env, jobject) {
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetPerformanceControls(JNIEnv*, jobject, jfloat pitchBendSemitones, jfloat modWheelAmount) {
+    gPitchBendSemitones.store(std::clamp(pitchBendSemitones, -2.0f, 2.0f), std::memory_order_relaxed);
+    gModWheelAmount.store(std::clamp(modWheelAmount, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+extern "C" JNIEXPORT jstring JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeVersion(JNIEnv* env, jobject) {
     return env->NewStringUTF("ToneMaster native sample engine 0.4 (Oboe low-latency WAV playback)");
 }
