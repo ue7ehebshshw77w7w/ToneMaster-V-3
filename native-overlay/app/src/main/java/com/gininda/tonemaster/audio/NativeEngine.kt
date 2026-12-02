@@ -19,6 +19,7 @@ object NativeEngine {
     external fun nativeLoadLoop(absolutePath: String): Boolean
     external fun nativeSetLoopPlaying(playing: Boolean)
     external fun nativeTriggerPad(pad: Int)
+    external fun nativeTriggerPadQuantized(pad: Int, bpm: Int)
     external fun nativeNoteOn(midiNote: Int, velocity: Int)
     external fun nativeNoteOff(midiNote: Int)
     external fun nativeNoteOnChannel(midiNote: Int, velocity: Int, channel: Int)
@@ -62,6 +63,7 @@ object NativeEngine {
     }
     fun loadPad(pad: Int, path: String): Boolean = loaded && nativeLoadPad(pad, path)
     fun triggerPad(pad: Int) { if (loaded) nativeTriggerPad(pad) }
+    fun triggerPadQuantized(pad: Int, bpm: Int) { if (loaded && pad in 0..19 && bpm in 40..240) nativeTriggerPadQuantized(pad, bpm) }
     fun loadLoop(path: String): Boolean = loaded && nativeLoadLoop(path)
     fun setLoopPlaying(playing: Boolean) { if (loaded) nativeSetLoopPlaying(playing) }
     fun noteOn(note: Int, velocity: Int = 100) { if (loaded) nativeNoteOn(note, velocity); NativeMidiRecorder.noteOn(note, velocity) }
