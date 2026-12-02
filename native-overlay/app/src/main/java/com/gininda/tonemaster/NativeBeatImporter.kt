@@ -11,6 +11,24 @@ import java.util.zip.ZipInputStream
 object NativeBeatImporter {
     data class Result(val imported: Int, val rejected: Int, val files: List<File>)
 
+    data class BeatFolder(val id: String, val loopCount: Int, val sizeBytes: Long)
+
+    fun installedFolders(context: Context): List<BeatFolder> {
+        val root = File(context.filesDir, "beats")
+        if (!root.isDirectory) return emptyList()
+        return root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.map { dir ->
+            val wavs = dir.listFiles()?.filter { it.isFile && it.extension.equals("wav", true) }.orEmpty()
+            BeatFolder(dir.name, wavs.size, wavs.sumOf { it.length() })
+        }?.filter { it.loopCount > 0 }?.sortedBy { it.id.lowercase() } ?: emptyList()
+    }
+
+    fun deleteFolder(context: Context, folderId: String): Boolean {
+        if (folderId.isBlank() || folderId.contains('/') || folderId.contains('\\\\') || folderId.startsWith(".")) return false
+        val root = File(context.filesDir, "beats").canonicalFile
+        val target = File(root, folderId).canonicalFile
+        return target.parentFile == root && target.isDirectory && target.deleteRecursively()
+    }
+
     fun import(context: Context, uris: List<Uri>): Result {
         val root = File(context.filesDir, "beats").apply { mkdirs() }
         val output = mutableListOf<File>()
