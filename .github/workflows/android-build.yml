@@ -46,6 +46,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Verify bundled offline E500 instrument pack
+        working-directory: _project/ToneMaster-V3
+        run: |
+          test -s app/src/main/assets/instruments/e500-fretless-pack.zip
+          unzip -t app/src/main/assets/instruments/e500-fretless-pack.zip >/dev/null
+          unzip -p app/src/main/assets/instruments/e500-fretless-pack.zip manifest.json > /tmp/e500-manifest.json
+          python3 -c "import json; d=json.load(open('/tmp/e500-manifest.json')); assert d['instrument']['name']=='E500 Fretless Bass (No Modulation)'; assert len(d['samples'])==60; assert all(0 <= s['midiNote'] <= 127 for s in d['samples'])"
+
       - name: Run tests and build installable APKs
         working-directory: _project/ToneMaster-V3
         run: gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease

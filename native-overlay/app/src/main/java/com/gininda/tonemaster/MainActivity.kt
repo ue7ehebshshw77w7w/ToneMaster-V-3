@@ -178,6 +178,7 @@ class MainActivity : ComponentActivity() {
 
         ioExecutor.execute {
             val started = NativeEngine.start()
+            val bundledE500Ready = started && BundledE500Installer.ensureInstalled(this)
             val loaded = if (started) NativePackImporter.loadInstalled(this) else 0
             InstrumentLayerSettings.restore(this)
             runOnUiThread {
@@ -185,7 +186,11 @@ class MainActivity : ComponentActivity() {
                     midiInput = AndroidMidiInput(this).also { it.start() }
                 }
                 val engineStatus = if (started) "AUDIO READY · MIDI SCANNING" else "NATIVE AUDIO UNAVAILABLE"
-                val packStatus = if (loaded > 0) " · $loaded samples loaded" else " · Import an instrument pack"
+                val packStatus = when {
+                    bundledE500Ready && loaded > 0 -> " · E500 READY · $loaded samples loaded"
+                    !bundledE500Ready -> " · E500 pack missing from APK"
+                    else -> " · Import an instrument pack"
+                }
                 statusState.value = engineStatus + packStatus
             }
         }
