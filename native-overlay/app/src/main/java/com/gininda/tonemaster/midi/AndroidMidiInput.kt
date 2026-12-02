@@ -62,6 +62,7 @@ class AndroidMidiInput(context: Context) : Closeable {
                             1 -> { modWheel = d2 / 127f; NativeEngine.setPerformanceControls(pitchBendSemitones, modWheel) }
                             64 -> NativeEngine.setSustain(d2 >= 64)
                             120, 123 -> synchronized(noteLock) {
+                                NativeEngine.setSustain(false)
                                 val notes = heldNotes.filter { (it shr 7) == channel }.map { it and 0x7F }.toSet()
                                 notes.forEach(NativeEngine::noteOff)
                                 heldNotes.removeAll { (it shr 7) == channel }
@@ -148,6 +149,7 @@ class AndroidMidiInput(context: Context) : Closeable {
             }
             opened.remove(key)?.close()
         }
+        NativeEngine.setSustain(false)
         synchronized(noteLock) {
             heldNotes.map { it and 0x7F }.toSet().forEach(NativeEngine::noteOff)
             heldNotes.clear()
