@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.midi.MidiDevice
 import android.media.midi.MidiDeviceInfo
 import android.media.midi.MidiManager
+import android.media.midi.MidiOutputPort
 import android.media.midi.MidiReceiver
 import android.os.Handler
 import android.os.Looper
@@ -19,7 +20,7 @@ class AndroidMidiInput(context: Context) : Closeable {
     private val manager = context.getSystemService(Context.MIDI_SERVICE) as? MidiManager
     private val handler = Handler(Looper.getMainLooper())
     private val opened = ConcurrentHashMap<String, MidiDevice>()
-    private val outputPorts = ConcurrentHashMap<String, MidiDevice.MidiOutputPort>()
+    private val outputPorts = ConcurrentHashMap<String, MidiOutputPort>()
     private val openingPorts = ConcurrentHashMap.newKeySet<String>()
     private val heldNotes = mutableSetOf<Int>()
     private val noteLock = Any()
@@ -36,7 +37,7 @@ class AndroidMidiInput(context: Context) : Closeable {
                     val messageLength = if (command == 0xC0 || command == 0xD0) 2 else 3
                     if (i + messageLength > end) break
 
-                    if ((command == 0x80 || command == 0x90) && messageLength == 3) {
+                    if (command == 0x80 || command == 0x90) {
                         val note = msg[i + 1].toInt() and 0x7F
                         val velocity = msg[i + 2].toInt() and 0x7F
                         val channelNote = ((status and 0x0F) shl 7) or note
@@ -44,19 +45,25 @@ class AndroidMidiInput(context: Context) : Closeable {
                         synchronized(noteLock) {
                             if (isNoteOn) {
                                 val added = heldNotes.add(channelNote)
-                                val alreadyPlaying = heldNotes.any { it != channelNote && (it and 0x7F) == note }
-                                if (added && !alreadyPlaying) NativeEngine.noteOn(note, velocity)
-                                else if (!added) NativeEngine.noteOn(note, velocity)
+                                val alreadyPlaying = heldNotes.any {
+                                    it != channelNote && (it and 0x7F) == note
+                                }
+                                if (added && !alreadyPlaying) {
+                                    NativeEngine.noteOn(note, velocity)
+                                } else if (!added) {
+                                    NativeEngine.noteOn(note, velocity)
+                                }
                             } else {
                                 heldNotes.remove(channelNote)
-                                if (heldNotes.none { (it and 0x7F) == note }) NativeEngine.noteOff(note)
+                                if (heldNotes.none { (it and 0x7F) == note }) {
+                                    NativeEngine.noteOff(note)
+                                }
                             }
                         }
                     }
                     i += messageLength
                 } else {
-                    // Ignore system, real-time and stray data bytes. Channel
-                    // voice messages from standard USB keyboards are handled above.
+                    // Ignore system, real-time and stray data bytes.
                     i++
                 }
             }
