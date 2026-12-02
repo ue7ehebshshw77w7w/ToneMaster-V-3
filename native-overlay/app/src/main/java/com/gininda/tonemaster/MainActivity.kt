@@ -43,15 +43,6 @@ class MainActivity : ComponentActivity() {
         midiInput = AndroidMidiInput(this).also { it.start() }
     }
 
-    override fun onDestroy() {
-        loopPlayer?.release()
-        loopPlayer = null
-        padSoundPool?.release()
-        padSoundPool = null
-        NativeEngine.stop()
-        super.onDestroy()
-    }
-
     override fun onStop() {
         midiInput?.close()
         midiInput = null
@@ -306,6 +297,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         loopPlayer?.release()
         loopPlayer = null
+        padSoundPool?.release()
+        padSoundPool = null
         NativeEngine.stop()
         super.onDestroy()
     }
