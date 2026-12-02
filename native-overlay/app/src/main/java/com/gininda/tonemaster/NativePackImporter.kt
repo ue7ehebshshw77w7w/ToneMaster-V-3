@@ -2,6 +2,7 @@ package com.gininda.tonemaster
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import com.gininda.tonemaster.audio.NativeEngine
 import java.io.File
 import java.io.FileOutputStream
@@ -32,8 +33,11 @@ object NativePackImporter {
     }
 
     fun import(context: Context, uri: Uri, displayName: String = "Imported"): Report {
+        val resolvedName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: displayName
         val root = File(context.filesDir, "instruments").apply { mkdirs() }
-        val packName = displayName.substringBeforeLast('.', displayName).replace(safeName, "_").ifBlank { "Imported" }
+        val packName = resolvedName.substringBeforeLast('.', resolvedName).replace(safeName, "_").ifBlank { "Imported" }
         val packDir = File(root, packName).apply { mkdirs() }
         var loaded = 0
         var rejected = 0
@@ -69,8 +73,9 @@ object NativePackImporter {
                     }
                 }
             } else if (displayName.endsWith(".wav", true) || (signatureBytes == 4 && String(signature, Charsets.US_ASCII) == "RIFF")) {
-                val note = Regex("(?:note[_ -]?)?(\\d{1,3})", RegexOption.IGNORE_CASE)
-                    .find(displayName)?.groupValues?.get(1)?.toIntOrNull()
+                val markerNo = marker.find(resolvedName)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: Regex("(?:note[_ -]?)?(\\d{1,3})", RegexOption.IGNORE_CASE).find(resolvedName)?.groupValues?.get(1)?.toIntOrNull()
+                val note = markerNo?.let { if (it in 1..61) it + 23 else it }
                 if (note == null || note !in 0..127) rejected++ else {
                     val target = File(packDir, "note_${note}.wav")
                     val ok = FileOutputStream(target).use { out -> raw.copyTo(out); true }
