@@ -21,6 +21,13 @@ Deno.serve(async (request) => {
       return safeError(productError, "PRODUCT_UNAVAILABLE", 404, "ToneMaster checkout is not currently available.");
     }
 
+    const rateWindow = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    const { count: recentOrders, error: rateError } = await adminDb.from("tm_payments")
+      .select("id", { count: "exact", head: true }).eq("user_id", user.id)
+      .eq("status", "created").gte("created_at", rateWindow);
+    if (rateError) return safeError(rateError, "CHECKOUT_RATE_CHECK_FAILED", 500, "Checkout is temporarily unavailable.");
+    if ((recentOrders ?? 0) >= 5) return safeError(null, "CHECKOUT_RATE_LIMITED", 429, "Too many checkout attempts. Wait a few minutes and try again.");
+
     const token = await paypalAccessToken();
     const origin = (Deno.env.get("APP_ORIGIN") ?? "https://ginindamusicandtechnologies.site").replace(/\/$/, "");
     const amount = (Number(product.price_minor) / 100).toFixed(2);
