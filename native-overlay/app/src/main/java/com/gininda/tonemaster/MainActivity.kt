@@ -82,6 +82,8 @@ class MainActivity : ComponentActivity() {
                 }
                 val loopPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) {
+                        loopReady = false
+                        loopPlaying = false
                         loopStatus = "IMPORTING LOOP..."
                         Thread {
                             val file = try { copyLoop(uri) } catch (_: Exception) { null }
