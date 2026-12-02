@@ -9,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -128,7 +130,7 @@ class MainActivity : ComponentActivity() {
                             Text(status, color = Color(0xFF8DE8D1), fontSize = 9.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), maxLines = 2)
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ", "STUDIO", "LIBRARY", "LICENCE").forEach { item ->
                             Button(onClick = { page = item }, shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = if (page == item) Color(0xFF176B9B) else Color(0xFF182337)),
