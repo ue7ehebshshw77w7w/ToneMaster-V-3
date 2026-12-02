@@ -92,3 +92,6 @@ The native app will later be configured with Lovable/Supabase project URL and an
 
 ## Payment integrity requirement
 The PayPal webhook validates the capture amount and currency against the server-created order before marking it completed; activation independently checks the paid amount against the current product price. Never allow a browser-supplied price to determine the charge or licence issuance. The price comes from the active database product record and PayPal capture is checked server-side.
+
+## Support conversation display
+Render the original ticket message and all later customer/admin replies from tm_support_messages ordered by created_at ascending. Migration 008 seeds the original ticket message into the conversation table; do not duplicate it from the ticket row.
