@@ -16,4 +16,4 @@ grant select, insert on public.tm_support_tickets to authenticated;
 grant select on public.tm_support_messages to authenticated;
 grant select on public.tm_admin_audit to authenticated;
 
-grant execute on function public.tm_is_admin() to authenticated;
+grant execute on function public.tm_is_admin() to anon, authenticated;
