@@ -10,6 +10,7 @@ object NativeEngine {
     external fun nativeLoadSampleLayerForSlot(slot: Int, midiNote: Int, absolutePath: String, layer: Int, velocityMin: Int, velocityMax: Int): Boolean
     external fun nativeSetChannelInstrument(channel: Int, slot: Int)
     external fun nativeSetChannelInstrumentMask(channel: Int, mask: Int)
+    external fun nativeSetChannelPerformanceMode(channel: Int, mode: Int, splitPoint: Int)
     external fun nativeSetInstrumentGain(slot: Int, gain: Float)
     external fun nativeLoadPad(pad: Int, absolutePath: String): Boolean
     external fun nativeLoadLoop(absolutePath: String): Boolean
@@ -34,6 +35,10 @@ object NativeEngine {
             nativeLoadSampleLayerForSlot(slot, note, path, layer, velocityMin, velocityMax)
     fun setChannelInstrument(channel: Int, slot: Int) {
         if (loaded && channel in 0..15 && slot in 0..3) nativeSetChannelInstrument(channel, slot)
+    }
+    fun setChannelPerformanceMode(channel: Int, mode: Int, splitPoint: Int) {
+        if (loaded && channel in 0..15 && mode in 0..5 && splitPoint in 24..96)
+            nativeSetChannelPerformanceMode(channel, mode, splitPoint)
     }
     /** Slot bit 0 = main, bit 1 = layer 2, bit 2 = layer 3, bit 3 = layer 4. */
     fun setChannelInstrumentMask(channel: Int, mask: Int) {
