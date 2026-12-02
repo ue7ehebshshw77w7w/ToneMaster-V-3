@@ -14,7 +14,7 @@
 namespace {
 constexpr int kVoiceCount = 16;
 constexpr float kTwoPi = 6.28318530718f;
-struct Sample { int sampleRate = 44100; std::vector<float> data; };
+struct Sample { int sampleRate = 44100; int rootMidi = 60; std::vector<float> data; };
 std::array<std::atomic<const Sample*>, 128> gSampleLookup{};
 std::mutex gSampleMutex;
 std::vector<std::unique_ptr<Sample>> gOwnedSamples;
@@ -71,6 +71,7 @@ struct Voice {
     const Sample* sample = nullptr;
     bool usesSample = false;
     double samplePosition = 0.0;
+    double sampleStep = 1.0;
     float phase = 0.0f;
     float envelope = 0.0f;
 };
@@ -98,7 +99,7 @@ public:
                             const float frac = static_cast<float>(voice.samplePosition - static_cast<double>(index));
                             const float a = data[index], b = data[index + 1];
                             mixed += (a + (b - a) * frac) * voice.envelope;
-                            voice.samplePosition += static_cast<double>(voice.sample->sampleRate) / sr;
+                            voice.samplePosition += voice.sampleStep;
                         } else {
                             voice.sample = nullptr;
                         }
@@ -133,8 +134,22 @@ public:
         selected->frequency.store(hz, std::memory_order_relaxed);
         selected->velocity.store(std::clamp(static_cast<float>(velocity) / 127.0f, 0.0f, 1.0f), std::memory_order_relaxed);
         selected->sample = (midi >= 0 && midi < 128) ? gSampleLookup[midi].load(std::memory_order_acquire) : nullptr;
+        if (!selected->sample) {
+            int bestDistance = 1000;
+            for (int candidate = 24; candidate <= 84; ++candidate) {
+                const Sample* available = gSampleLookup[candidate].load(std::memory_order_acquire);
+                if (available) {
+                    const int distance = std::abs(candidate - midi);
+                    if (distance < bestDistance) { bestDistance = distance; selected->sample = available; }
+                }
+            }
+        }
         selected->usesSample = selected->sample != nullptr;
         selected->samplePosition = 0.0;
+        selected->sampleStep = selected->sample
+            ? (static_cast<double>(selected->sample->sampleRate) / 48000.0) *
+              std::pow(2.0, (static_cast<double>(midi) - selected->sample->rootMidi) / 12.0)
+            : 1.0;
         selected->gate.store(true, std::memory_order_release);
     }
     void noteOff(int midi) {
@@ -167,6 +182,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
     auto sample = readPcm16Wav(chars);
     env->ReleaseStringUTFChars(path, chars);
     if (!sample) return JNI_FALSE;
+    sample->rootMidi = midi;
     const Sample* raw = sample.get();
     { std::lock_guard<std::mutex> lock(gSampleMutex); gOwnedSamples.push_back(std::move(sample)); }
     gSampleLookup[midi].store(raw, std::memory_order_release);
