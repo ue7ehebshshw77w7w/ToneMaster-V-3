@@ -38,3 +38,6 @@ verify_jwt = true
 
 [functions.admin-pack-entitlement]
 verify_jwt = true
+
+[functions.sync-device]
+verify_jwt = true
