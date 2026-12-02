@@ -102,14 +102,13 @@ class MainActivity : ComponentActivity() {
                     val availableSlots = (20 - padFiles.size).coerceAtLeast(0)
                     val selectedUris = uris.take(availableSlots)
                     if (selectedUris.isNotEmpty()) {
+                        val firstSlot = padFiles.size
                         Thread {
-                            val imported = selectedUris.mapNotNull { uri -> try { copyPadSample(uri) } catch (_: Exception) { null } }
-                            runOnUiThread {
-                                imported.forEach { file ->
-                                    val padIndex = padFiles.size
-                                    if (padIndex < 20 && NativeEngine.loadPad(padIndex, file.absolutePath)) padFiles.add(file)
-                                }
+                            val imported = NativeBeatImporter.import(this@MainActivity, selectedUris)
+                            val loaded = imported.files.take(availableSlots).mapIndexedNotNull { index, file ->
+                                if (NativeEngine.loadPad(firstSlot + index, file.absolutePath)) file else null
                             }
+                            runOnUiThread { padFiles.addAll(loaded) }
                         }.start()
                     }
                 }
@@ -202,7 +201,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("20 BEAT PADS", color = TM.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                Button(onClick = { padPicker.launch(arrayOf("audio/wav", "audio/x-wav", "audio/*")) }) { Text("IMPORT SAMPLES") }
+                                Button(onClick = { padPicker.launch(arrayOf("audio/wav", "audio/x-wav", "audio/*", "application/zip", "application/octet-stream")) }) { Text("IMPORT SAMPLES") }
                             }
                             Text("LOADED SAMPLES: " + padFiles.size + " / 20", color = TM.Muted, fontSize = 10.sp)
                             (0 until 4).forEach { r ->
