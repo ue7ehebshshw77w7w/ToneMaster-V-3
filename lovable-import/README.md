@@ -9,7 +9,7 @@ This folder prepares the database-backed ToneMaster V3 services for the Lovable 
 - supabase/migrations/202612020004_integrity_constraints.sql: enforce one active licence per device, one licence per payment, and open-only customer ticket creation.
 - LOVABLE_BUILD_PROMPT.md: full implementation brief for Lovable's customer portal, owner/admin portal, Supabase Edge Functions and Android integration contract.
 - API_CONTRACT.md and LICENSE_FORMAT.md: native API payloads and exact TM1 signing format.
-- supabase/functions/: starter Edge Functions for PayPal order creation/webhooks, device-bound licence activation, catalogue, private downloads, app updates, support tickets, admin support replies, announcements, licence revocation, pack publishing and APK/AAB release publishing.
+- supabase/functions/: starter Edge Functions for PayPal order creation/webhooks, device-bound licence activation, catalogue, private downloads, app updates, support tickets, admin support replies, announcements, licence revocation, pack publishing, APK/AAB release publishing and pack entitlement management.
 - supabase/config.toml: JWT verification settings for those functions.
 
 ## Important production boundaries
