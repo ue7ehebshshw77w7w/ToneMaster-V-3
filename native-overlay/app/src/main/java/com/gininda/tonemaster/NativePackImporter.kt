@@ -189,24 +189,28 @@ object NativePackImporter {
 
             val mappingsToInstall = if (targetSlot == null) layeredMappings
                 else layeredMappings.map { it.copy(instrumentSlot = targetSlot) }
+            // Persist the resolved target slot, not the original manifest slot.
+            // Otherwise a pack imported into Bass/Lead would silently return to slot 0
+            // the next time the app starts.
             val manifestFile = File(staging, "manifest.json")
-            if (manifestBytes != null) {
-                manifestFile.writeBytes(manifestBytes!!)
-            } else {
-                val generated = JSONObject()
-                    .put("formatVersion", 1)
-                    .put("instrument", JSONObject().put("name", baseName).put("slot", mappingsToInstall.firstOrNull()?.instrumentSlot ?: 0))
-                val sampleArray = org.json.JSONArray()
-                mappingsToInstall.forEach { mapping ->
-                    sampleArray.put(JSONObject()
-                        .put("file", mapping.relativePath)
-                        .put("midiNote", mapping.midiNote)
-                        .put("velocityMin", mapping.velocityMin)
-                        .put("velocityMax", mapping.velocityMax))
-                }
-                generated.put("samples", sampleArray)
-                manifestFile.writeText(generated.toString(2))
+            val sourceInstrumentName = try {
+                manifestBytes?.let { JSONObject(String(it, Charsets.UTF_8)).optJSONObject("instrument")?.optString("name") }
+            } catch (_: Exception) { null }
+            val generated = JSONObject()
+                .put("formatVersion", 1)
+                .put("instrument", JSONObject()
+                    .put("name", sourceInstrumentName?.takeIf { it.isNotBlank() } ?: baseName)
+                    .put("slot", mappingsToInstall.firstOrNull()?.instrumentSlot ?: 0))
+            val sampleArray = org.json.JSONArray()
+            mappingsToInstall.forEach { mapping ->
+                sampleArray.put(JSONObject()
+                    .put("file", mapping.relativePath)
+                    .put("midiNote", mapping.midiNote)
+                    .put("velocityMin", mapping.velocityMin)
+                    .put("velocityMax", mapping.velocityMax))
             }
+            generated.put("samples", sampleArray)
+            manifestFile.writeText(generated.toString(2))
 
             val finalDir = File(root, packId)
             if (!staging.renameTo(finalDir)) {
