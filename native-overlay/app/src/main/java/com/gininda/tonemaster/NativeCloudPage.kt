@@ -49,12 +49,14 @@ private object TmSession {
   val bytes=c.iv+c.doFinal(j.toString().toByteArray())
   ctx.getSharedPreferences(PREF,0).edit().putString(ITEM,Base64.encodeToString(bytes,Base64.NO_WRAP)).apply()
  }
- fun get(ctx:Context):JSONObject?=try{
-  val raw=ctx.getSharedPreferences(PREF,0).getString(ITEM,null)?:return null
-  val b=Base64.decode(raw,Base64.NO_WRAP);val c=Cipher.getInstance("AES/GCM/NoPadding")
-  c.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,b.copyOfRange(0,12)))
-  JSONObject(String(c.doFinal(b.copyOfRange(12,b.size))))
- }catch(_:Exception){clear(ctx);null}
+ fun get(ctx:Context):JSONObject? {
+  return try {
+   val raw=ctx.getSharedPreferences(PREF,0).getString(ITEM,null) ?: return null
+   val b=Base64.decode(raw,Base64.NO_WRAP);val c=Cipher.getInstance("AES/GCM/NoPadding")
+   c.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,b.copyOfRange(0,12)))
+   JSONObject(String(c.doFinal(b.copyOfRange(12,b.size))))
+  } catch(_:Exception) { clear(ctx); null }
+ }
  fun clear(ctx:Context){ctx.getSharedPreferences(PREF,0).edit().clear().apply()}
 }
 
