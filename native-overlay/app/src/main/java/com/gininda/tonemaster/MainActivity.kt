@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Column(Modifier.fillMaxWidth().background(TM.Panel, RoundedCornerShape(12.dp)).padding(12.dp)) {
                                 Text("MASTER VOLUME  " + master.toInt() + "%", color = TM.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Slider(value = master, onValueChange = { master = it }, valueRange = 0f..100f)
+                                Slider(value = master, onValueChange = { master = it; NativeEngine.setModulation(if ("VIBRATO" in effects) vib / 100f else 0f, if ("TREMOLO" in effects) trem / 100f else 0f, master / 100f) }, valueRange = 0f..100f)
                             }
                             PianoKeyboard(Modifier.fillMaxWidth().height(190.dp), octave)
                             Text("Touch the keys or connect a USB/Bluetooth MIDI keyboard.", color = TM.Muted, fontSize = 10.sp)
@@ -183,10 +183,10 @@ class MainActivity : ComponentActivity() {
                         }
                         "SOUNDS" -> Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             TitleBlock("SOUND DESIGN", "MODULATION • SPACE • MOVEMENT")
-                            EffectToggle("VIBRATO", "Pitch modulation", effects.contains("VIBRATO")) { effects = if (effects.contains("VIBRATO")) effects - "VIBRATO" else effects + "VIBRATO" }
-                            EffectAmount("VIBRATO DEPTH", vib) { vib = it }
-                            EffectToggle("TREMOLO", "Volume modulation", effects.contains("TREMOLO")) { effects = if (effects.contains("TREMOLO")) effects - "TREMOLO" else effects + "TREMOLO" }
-                            EffectAmount("TREMOLO DEPTH", trem) { trem = it }
+                            EffectToggle("VIBRATO", "Pitch modulation", effects.contains("VIBRATO")) { effects = if (effects.contains("VIBRATO")) effects - "VIBRATO" else effects + "VIBRATO"; NativeEngine.setModulation(if ("VIBRATO" in effects) vib / 100f else 0f, if ("TREMOLO" in effects) trem / 100f else 0f, master / 100f) }
+                            EffectAmount("VIBRATO DEPTH", vib) { vib = it; NativeEngine.setModulation(if ("VIBRATO" in effects) vib / 100f else 0f, if ("TREMOLO" in effects) trem / 100f else 0f, master / 100f) }
+                            EffectToggle("TREMOLO", "Volume modulation", effects.contains("TREMOLO")) { effects = if (effects.contains("TREMOLO")) effects - "TREMOLO" else effects + "TREMOLO"; NativeEngine.setModulation(if ("VIBRATO" in effects) vib / 100f else 0f, if ("TREMOLO" in effects) trem / 100f else 0f, master / 100f) }
+                            EffectAmount("TREMOLO DEPTH", trem) { trem = it; NativeEngine.setModulation(if ("VIBRATO" in effects) vib / 100f else 0f, if ("TREMOLO" in effects) trem / 100f else 0f, master / 100f) }
                             EffectToggle("CHORUS", "Widen and thicken the tone", effects.contains("CHORUS")) { effects = if (effects.contains("CHORUS")) effects - "CHORUS" else effects + "CHORUS" }
                             EffectAmount("CHORUS MIX", chorus) { chorus = it }
                             EffectToggle("REVERB", "Room and hall ambience", effects.contains("REVERB")) { effects = if (effects.contains("REVERB")) effects - "REVERB" else effects + "REVERB" }
