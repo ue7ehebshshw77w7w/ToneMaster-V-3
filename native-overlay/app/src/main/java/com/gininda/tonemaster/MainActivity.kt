@@ -1,6 +1,8 @@
 package com.gininda.tonemaster
 
 import android.media.MediaPlayer
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -34,10 +36,20 @@ import java.io.FileOutputStream
 class MainActivity : ComponentActivity() {
     private var midiInput: AndroidMidiInput? = null
     private var loopPlayer: MediaPlayer? = null
+    private var padSoundPool: SoundPool? = null
 
     override fun onStart() {
         super.onStart()
         midiInput = AndroidMidiInput(this).also { it.start() }
+    }
+
+    override fun onDestroy() {
+        loopPlayer?.release()
+        loopPlayer = null
+        padSoundPool?.release()
+        padSoundPool = null
+        NativeEngine.stop()
+        super.onDestroy()
     }
 
     override fun onStop() {
@@ -49,6 +61,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NativeEngine.start()
+        padSoundPool = SoundPool.Builder().setMaxStreams(20).setAudioAttributes(AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()).build()
         val initialSamples = E500SampleInstaller.loadInstalled(this)
         setContent {
             ToneMasterTheme {
@@ -57,6 +70,8 @@ class MainActivity : ComponentActivity() {
                 var loopStatus by remember { mutableStateOf("No loop imported") }
                 var loopReady by remember { mutableStateOf(false) }
                 var loopPlaying by remember { mutableStateOf(false) }
+                val padFiles = remember { mutableStateListOf<File>() }
+                val padSoundIds = remember { mutableStateListOf<Int>() }
                 val loopLibrary = remember { mutableStateListOf<File>() }
                 var bpm by remember { mutableFloatStateOf(120f) }
                 var octave by remember { mutableIntStateOf(0) }
@@ -98,6 +113,20 @@ class MainActivity : ComponentActivity() {
                         }.start()
                     }
                 }
+                val padPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                    if (uris.isNotEmpty()) {
+                        Thread {
+                            val imported = uris.mapNotNull { uri -> try { copyPadSample(uri) } catch (_: Exception) { null } }
+                            runOnUiThread {
+                                imported.forEach { file ->
+                                    val soundId = padSoundPool?.load(file.absolutePath, 1) ?: 0
+                                    if (soundId != 0) { padFiles.add(file); padSoundIds.add(soundId) }
+                                }
+                            }
+                        }.start()
+                    }
+                }
+
 
                 Column(Modifier.fillMaxSize().background(TM.Bg)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -179,21 +208,25 @@ class MainActivity : ComponentActivity() {
                                 Slider(value = bpm, onValueChange = { bpm = it }, valueRange = 40f..240f)
                                 Text("Loop playback uses the original audio speed. BPM is the project tempo reference.", color = TM.Muted, fontSize = 10.sp)
                             }
-                            Text("20 BEAT PADS", color = TM.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("20 BEAT PADS", color = TM.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Button(onClick = { padPicker.launch(arrayOf("audio/wav", "audio/x-wav", "audio/*")) }) { Text("IMPORT SAMPLES") }
+                            }
+                            Text("LOADED SAMPLES: " + padFiles.size + " / 20", color = TM.Muted, fontSize = 10.sp)
                             (0 until 4).forEach { r ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     (0 until 5).forEach { c ->
                                         val n = r * 5 + c + 1
-                                        Box(Modifier.weight(1f).aspectRatio(1f).background(TM.Panel, RoundedCornerShape(12.dp)).border(1.dp, TM.Orange.copy(alpha = .4f), RoundedCornerShape(12.dp)).clickable { }.padding(6.dp), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.weight(1f).aspectRatio(1f).background(TM.Panel, RoundedCornerShape(12.dp)).border(1.dp, TM.Orange.copy(alpha = .4f), RoundedCornerShape(12.dp)).clickable { if (n <= padSoundIds.size) padSoundPool?.play(padSoundIds[n - 1], 1f, 1f, 1, 0, 1f) }.padding(6.dp), contentAlignment = Alignment.Center) {
                                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                 Text(n.toString().padStart(2, '0'), color = TM.Text, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                                                Text("PAD", color = TM.Muted, fontSize = 8.sp)
+                                                Text(if (n <= padFiles.size) padFiles[n - 1].name.take(10) else "EMPTY", color = TM.Muted, fontSize = 8.sp)
                                             }
                                         }
                                     }
                                 }
                             }
-                            Text("Pad layout is ready. Drum-bank sample assignment is the next audio-engine task.", color = TM.Muted, fontSize = 10.sp)
+                            Text("Tap any loaded pad to trigger its imported sample. Import up to 20 WAV/audio files in one batch.", color = TM.Muted, fontSize = 10.sp)
                         }
                         "SOUNDS" -> Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             TitleBlock("SOUND DESIGN", "MODULATION • SPACE • MOVEMENT")
@@ -240,6 +273,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun copyPadSample(uri: Uri): File? {
+        val dir = File(filesDir, "beat_pads")
+        if (!dir.exists()) dir.mkdirs()
+        val displayName = "pad_" + System.currentTimeMillis() + "_" + (uri.lastPathSegment?.substringAfterLast('/') ?: "sample.wav").replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val output = File(dir, displayName)
+        contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(output).use { input.copyTo(it) } } ?: return null
+        return output
     }
 
     private fun copyLoop(uri: Uri): File? {
