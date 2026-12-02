@@ -13,6 +13,7 @@ object NativeEngine {
     external fun nativeNoteOn(midiNote: Int, velocity: Int)
     external fun nativeNoteOff(midiNote: Int)
     external fun nativeSetModulation(vibrato: Float, tremolo: Float, master: Float)
+    external fun nativeSetSustain(enabled: Boolean)
     external fun nativeSetPerformanceControls(pitchBendSemitones: Float, modWheelAmount: Float)
     external fun nativeStop()
     fun version(): String = if (loaded) nativeVersion() else "Native audio library unavailable"
@@ -24,6 +25,7 @@ object NativeEngine {
     fun setLoopPlaying(playing: Boolean) { if (loaded) nativeSetLoopPlaying(playing) }
     fun noteOn(note: Int, velocity: Int = 100) { if (loaded) nativeNoteOn(note, velocity) }
     fun noteOff(note: Int) { if (loaded) nativeNoteOff(note) }
+    fun setSustain(enabled: Boolean) { if (loaded) nativeSetSustain(enabled) }
     fun setModulation(vibrato: Float, tremolo: Float, master: Float) { if (loaded) nativeSetModulation(vibrato, tremolo, master) }
     fun setPerformanceControls(pitchBendSemitones: Float, modWheelAmount: Float) { if (loaded) nativeSetPerformanceControls(pitchBendSemitones, modWheelAmount) }
     fun stop() { if (loaded) nativeStop() }
