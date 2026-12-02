@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -249,7 +250,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         "BEATS" -> {
-                            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text("BEAT STATION", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -263,6 +264,19 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }, enabled = loopLoaded, colors = ButtonDefaults.buttonColors(containerColor = if (loopPlaying) Color(0xFFB66A25) else Color(0xFF1179B8))) {
                                         Text(if (loopPlaying) "STOP LOOP" else "PLAY LOOP", fontSize = 10.sp)
+                                    }
+                                }
+                                NativeBeatBankPanel(this@MainActivity) { loopFile ->
+                                    loopPlaying = false
+                                    NativeEngine.setLoopPlaying(false)
+                                    loopLoaded = false
+                                    ioExecutor.execute {
+                                        val ready = NativeEngine.loadLoop(loopFile.absolutePath)
+                                        runOnUiThread {
+                                            loopLoaded = ready
+                                            status = if (ready) "BEAT BANK READY • " + loopFile.parentFile?.name.orEmpty() + " • LOOP " + (NativeBeatImporter.loopNumber(loopFile.name) ?: "?")
+                                                else "BEAT LOOP FAILED TO LOAD"
+                                        }
                                     }
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
