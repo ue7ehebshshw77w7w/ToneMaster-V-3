@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'ToneMaster-V3-M1.zip'
+      - 'native-overlay/**'
       - '.github/workflows/android-build.yml'
 
 permissions:
@@ -28,6 +29,8 @@ jobs:
           mkdir -p _project
           unzip -q ToneMaster-V3-M1.zip -d _project
           test -f _project/ToneMaster-V3/settings.gradle.kts
+          # Apply maintained native implementation over the original starter archive.
+          cp -R native-overlay/. _project/ToneMaster-V3/
 
       - name: Inspect MIDI and audio engine structure
         working-directory: _project/ToneMaster-V3
