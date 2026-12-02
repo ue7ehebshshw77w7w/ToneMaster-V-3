@@ -1,0 +1,109 @@
+package com.gininda.tonemaster
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.gininda.tonemaster.audio.NativeEngine
+import com.gininda.tonemaster.ui.theme.TM
+import com.gininda.tonemaster.ui.theme.ToneMasterTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        NativeEngine.start()
+        setContent {
+            ToneMasterTheme {
+                Column(
+                    Modifier.fillMaxSize().background(TM.Bg).padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("TONE", color = TM.Text, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                        Text("MASTER", color = TM.Orange, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                        Spacer(Modifier.weight(1f))
+                        Text("V3  •  NATIVE PLAY TEST", color = TM.Muted, fontSize = 12.sp)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatusPanel("ENGINE", if (NativeEngine.loaded) "OBOE READY" else "ENGINE ERROR")
+                        StatusPanel("SOUND", "TOUCH TO PLAY")
+                        StatusPanel("MODE", "SYNTH TEST")
+                    }
+                    Text("PLAYABLE KEYBOARD  ·  TWO OCTAVES", color = TM.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    PianoKeyboard(Modifier.fillMaxWidth().weight(1f))
+                    Text("First native audio milestone • oscillator test tone • sample playback and MIDI input come next",
+                        color = TM.Muted, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        NativeEngine.stop()
+        super.onDestroy()
+    }
+}
+
+@Composable
+private fun StatusPanel(title: String, value: String) {
+    Column(Modifier.weight(1f).background(TM.Panel, RoundedCornerShape(8.dp)).padding(10.dp)) {
+        Text(title, color = TM.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = TM.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PianoKeyboard(modifier: Modifier = Modifier) {
+    val whiteNotes = (0 until 14).map { 60 + it + (it / 7) }
+    val blackOffsets = listOf(0.68f, 1.68f, 3.68f, 4.68f, 5.68f, 7.68f, 8.68f, 10.68f, 11.68f, 12.68f)
+    val blackNotes = listOf(61, 63, 66, 68, 70, 73, 75, 78, 80, 82)
+    BoxWithConstraints(modifier) {
+        val whiteWidth = maxWidth / 14
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            whiteNotes.forEachIndexed { index, note ->
+                PianoKey(note, false, Modifier.weight(1f))
+            }
+        }
+        blackOffsets.forEachIndexed { index, offset ->
+            PianoKey(blackNotes[index], true,
+                Modifier.offset(x = whiteWidth * offset).width(whiteWidth * 0.62f).fillMaxHeight(0.62f))
+        }
+    }
+}
+
+@Composable
+private fun PianoKey(note: Int, black: Boolean, modifier: Modifier = Modifier) {
+    val keyColor = if (black) TM.BlackKey else TM.WhiteKey
+    Box(
+        modifier.background(keyColor, RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp))
+            .border(1.dp, if (black) Color(0xFF35415A) else Color(0xFFBBC4D4), RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp))
+            .pointerInput(note) {
+                detectTapGestures(onPress = {
+                    NativeEngine.noteOn(note, 105)
+                    tryAwaitRelease()
+                    NativeEngine.noteOff(note)
+                })
+            },
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        if (!black) Text(noteName(note), color = Color(0xFF26334B), fontSize = 9.sp, modifier = Modifier.padding(bottom = 7.dp))
+    }
+}
+
+private fun noteName(note: Int): String {
+    val names = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+    return names[note % 12] + (note / 12 - 1)
+}
