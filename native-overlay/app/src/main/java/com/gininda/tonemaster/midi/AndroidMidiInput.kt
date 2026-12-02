@@ -23,6 +23,8 @@ class AndroidMidiInput(context: Context) : Closeable {
     private val outputPorts = ConcurrentHashMap<String, MidiOutputPort>()
     private val openingPorts = ConcurrentHashMap.newKeySet<String>()
     private val heldNotes = mutableSetOf<Int>()
+    @Volatile private var pitchBendSemitones = 0f
+    @Volatile private var modWheel = 0f
     private val noteLock = Any()
     @Volatile private var closed = false
 
@@ -37,29 +39,38 @@ class AndroidMidiInput(context: Context) : Closeable {
                     val messageLength = if (command == 0xC0 || command == 0xD0) 2 else 3
                     if (i + messageLength > end) break
 
+                    val channel = status and 0x0F
+                    val d1 = msg[i + 1].toInt() and 0x7F
+                    val d2 = if (messageLength == 3) msg[i + 2].toInt() and 0x7F else 0
                     if (command == 0x80 || command == 0x90) {
-                        val note = msg[i + 1].toInt() and 0x7F
-                        val velocity = msg[i + 2].toInt() and 0x7F
-                        val channelNote = ((status and 0x0F) shl 7) or note
-                        val isNoteOn = command == 0x90 && velocity > 0
+                        val note = d1
+                        val channelNote = (channel shl 7) or note
+                        val isNoteOn = command == 0x90 && d2 > 0
                         synchronized(noteLock) {
                             if (isNoteOn) {
                                 val added = heldNotes.add(channelNote)
-                                val alreadyPlaying = heldNotes.any {
-                                    it != channelNote && (it and 0x7F) == note
-                                }
-                                if (added && !alreadyPlaying) {
-                                    NativeEngine.noteOn(note, velocity)
-                                } else if (!added) {
-                                    NativeEngine.noteOn(note, velocity)
-                                }
+                                val alreadyPlaying = heldNotes.any { it != channelNote && (it and 0x7F) == note }
+                                if (added && !alreadyPlaying) NativeEngine.noteOn(note, d2)
+                                else if (!added) NativeEngine.noteOn(note, d2)
                             } else {
                                 heldNotes.remove(channelNote)
-                                if (heldNotes.none { (it and 0x7F) == note }) {
-                                    NativeEngine.noteOff(note)
-                                }
+                                if (heldNotes.none { (it and 0x7F) == note }) NativeEngine.noteOff(note)
                             }
                         }
+                    } else if (command == 0xB0) {
+                        when (d1) {
+                            1 -> { modWheel = d2 / 127f; NativeEngine.setPerformanceControls(pitchBendSemitones, modWheel) }
+                            64 -> NativeEngine.setSustain(d2 >= 64)
+                            120, 123 -> synchronized(noteLock) {
+                                val notes = heldNotes.filter { (it shr 7) == channel }.map { it and 0x7F }.toSet()
+                                notes.forEach(NativeEngine::noteOff)
+                                heldNotes.removeAll { (it shr 7) == channel }
+                            }
+                        }
+                    } else if (command == 0xE0) {
+                        val bend14 = d1 or (d2 shl 7)
+                        pitchBendSemitones = ((bend14 - 8192) / 8192f) * 2f
+                        NativeEngine.setPerformanceControls(pitchBendSemitones, modWheel)
                     }
                     i += messageLength
                 } else {
