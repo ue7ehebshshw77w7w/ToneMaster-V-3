@@ -1,0 +1,31 @@
+project_id = "tonemaster-lovable"
+
+[functions.create-paypal-order]
+verify_jwt = true
+
+[functions.paypal-webhook]
+verify_jwt = false
+
+[functions.activate-license]
+verify_jwt = true
+
+[functions.catalogue]
+verify_jwt = false
+
+[functions.create-pack-download]
+verify_jwt = true
+
+[functions.check-app-update]
+verify_jwt = false
+
+[functions.create-support-ticket]
+verify_jwt = true
+
+[functions.support-reply]
+verify_jwt = true
+
+[functions.publish-announcement]
+verify_jwt = true
+
+[functions.admin-licence-action]
+verify_jwt = true
