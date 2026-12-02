@@ -117,7 +117,13 @@ object NativeProjectStore {
 
     fun save(context: Context, p: NativeProject) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs.edit().putString(ACTIVE, encode(p)).apply()
+        val library = try { JSONObject(prefs.getString(LIBRARY, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val editor = prefs.edit().putString(ACTIVE, encode(p))
+        if (library.has(p.name)) {
+            library.put(p.name, encode(p))
+            editor.putString(LIBRARY, library.toString())
+        }
+        editor.apply()
     }
 
     fun saveAs(context: Context, p: NativeProject, requestedName: String): NativeProject {
