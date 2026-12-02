@@ -18,6 +18,9 @@ struct Sample { int sampleRate = 44100; int rootMidi = 60; std::vector<float> da
 std::array<std::atomic<const Sample*>, 128> gSampleLookup{};
 std::mutex gSampleMutex;
 std::vector<std::unique_ptr<Sample>> gOwnedSamples;
+std::atomic<float> gVibratoDepth{0.0f};
+std::atomic<float> gTremoloDepth{0.0f};
+std::atomic<float> gMasterLevel{0.85f};
 
 uint16_t u16(const unsigned char* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
 uint32_t u32(const unsigned char* p) { return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24); }
@@ -155,6 +158,9 @@ public:
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream* audioStream, void* audioData, int32_t frames) override {
         auto* out = static_cast<float*>(audioData);
         const float sr = static_cast<float>(audioStream->getSampleRate());
+        const float vibrato = gVibratoDepth.load(std::memory_order_relaxed);
+        const float tremolo = gTremoloDepth.load(std::memory_order_relaxed);
+        const float master = gMasterLevel.load(std::memory_order_relaxed);
         drainCommands();
         for (int32_t i = 0; i < frames; ++i) {
             float mixed = 0.0f;
@@ -171,7 +177,9 @@ public:
                                 const float frac = static_cast<float>(voice.samplePosition - static_cast<double>(index));
                                 const float a = data[index], b = data[index + 1];
                                 mixed += (a + (b - a) * frac) * voice.envelope;
-                                voice.samplePosition += (static_cast<double>(voice.sample->sampleRate) / sr) * voice.sampleStep;
+                                const float lfo = std::sin(voice.phase * 0.173f);
+                                const double vibratoRatio = std::pow(2.0, (static_cast<double>(lfo * vibrato * 0.5f)) / 12.0);
+                                voice.samplePosition += (static_cast<double>(voice.sample->sampleRate) / sr) * voice.sampleStep * vibratoRatio;
                             } else {
                                 voice.sample = nullptr;
                             }
@@ -179,7 +187,8 @@ public:
                             voice.sample = nullptr;
                         }
                     } else {
-                        const float hz = voice.frequency;
+                        const float lfo = std::sin(voice.phase * 0.173f);
+                        const float hz = voice.frequency * std::pow(2.0f, (lfo * vibrato * 0.5f) / 12.0f);
                         if (hz > 0.0f) {
                             mixed += std::sin(voice.phase) * voice.envelope;
                             voice.phase += kTwoPi * hz / sr;
@@ -192,7 +201,8 @@ public:
                     voice.usesSample = false;
                 }
             }
-            mixed *= 0.22f / std::sqrt(static_cast<float>(kVoiceCount));
+            const float tremoloGain = 1.0f - (tremolo * 0.5f) * (0.5f + 0.5f * std::sin(static_cast<float>(i) * 0.0f + static_cast<float>(frames) * 0.0f));
+            mixed *= (0.22f / std::sqrt(static_cast<float>(kVoiceCount))) * master * tremoloGain;
             mixed = std::clamp(mixed, -0.85f, 0.85f);
             out[i * 2] = mixed; out[i * 2 + 1] = mixed;
         }
@@ -255,6 +265,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine
     std::lock_guard<std::mutex> lock(streamMutex);
     if (stream) { stream->requestStop(); stream->close(); stream.reset(); }
     callback.reset();
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetModulation(JNIEnv*, jobject, jfloat vibrato, jfloat tremolo, jfloat master) {
+    gVibratoDepth.store(std::clamp(vibrato, 0.0f, 1.0f), std::memory_order_relaxed);
+    gTremoloDepth.store(std::clamp(tremolo, 0.0f, 1.0f), std::memory_order_relaxed);
+    gMasterLevel.store(std::clamp(master, 0.0f, 1.0f), std::memory_order_relaxed);
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeVersion(JNIEnv* env, jobject) {
     return env->NewStringUTF("ToneMaster native sample engine 0.4 (Oboe low-latency WAV playback)");
