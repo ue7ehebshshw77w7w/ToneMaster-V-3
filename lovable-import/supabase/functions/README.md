@@ -60,7 +60,7 @@ A server-side revoke cannot instantly invalidate a key on a fully offline phone.
 
 ## Deploy and test
 After Lovable connects the Supabase project:
-1. Apply migrations 001 through 007 in order.
+1. Apply migrations 001 through 008 in order.
 2. Configure all server environment values.
 3. Deploy each function listed above.
 4. Verify auth and RLS with separate customer accounts and the owner account.
@@ -77,3 +77,6 @@ The customer-account function returns only non-secret account metadata for the a
 
 ## Payment receipts
 Migration 007 creates immutable receipt snapshots after a payment transitions to completed. The trigger runs from the verified PayPal webhook's payment update. Existing completed payment rows are backfilled. The customer-receipts endpoint returns only the authenticated user's receipts. These are payment receipts and must not be represented as tax invoices.
+
+## Support conversation history
+Migration 008 creates the first conversation message from each ticket's original message and backfills existing tickets. The customer and admin portal should read tm_support_messages in chronological order; do not display the ticket.message separately as a second copy.
