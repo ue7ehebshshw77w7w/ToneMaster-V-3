@@ -82,17 +82,7 @@ class MainActivity : ComponentActivity() {
                         }.start()
                     }
                 }
-                /*
-                val legacySingleZipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) {
-                        sampleStatus = "IMPORTING SAMPLE PACK..."
-                        Thread {
-                            val count = try { E500SampleInstaller.install(this@MainActivity, uri) } catch (_: Exception) { 0 }
-                            runOnUiThread { sampleStatus = if (count > 0) count.toString() + " SAMPLES READY • OFFLINE" else "IMPORT FAILED — CHECK ZIP" }
-                        }.start()
-                    }
-                }
-\n                */\n                val loopPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                val loopPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                     if (uris.isNotEmpty()) {
                         loopReady = false
                         loopPlaying = false
