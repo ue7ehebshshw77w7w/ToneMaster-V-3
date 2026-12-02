@@ -78,6 +78,14 @@ data class NativeCloudDeviceRequest(
     val appVersion: String
 )
 
+data class NativeCloudDeviceSyncResponse(
+    val registered: Boolean,
+    val licenseStatus: String,
+    val licenseId: String?,
+    val expiresAt: String?,
+    val serverCheckedAt: String
+)
+
 data class NativeCloudLicense(
     val status: String,
     val customer: String = "",
