@@ -1,0 +1,30 @@
+name: ToneMaster backend function checks
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'lovable-import/supabase/**'
+      - '.github/workflows/backend-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check-edge-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r file; do
+            echo "Checking $file"
+            deno check "$file"
+          done < <(find lovable-import/supabase/functions -mindepth 2 -maxdepth 2 -name index.ts -type f | sort)
