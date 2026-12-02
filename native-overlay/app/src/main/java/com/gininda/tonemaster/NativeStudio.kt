@@ -197,7 +197,7 @@ class NativeProjectTransport(private val project: () -> NativeProject) {
                     val key = "${track.id}:$loopNo:$index"
                     if (beat >= ev.beat && beat < ev.beat + .02 && fired.add(key)) {
                         NativeEngine.setChannelInstrumentMask(track.channel, 1 shl track.slot)
-                        NativeEngine.noteOnChannel(ev.note, ev.velocity, track.channel)
+                        NativeEngine.noteOnChannel(ev.note, (ev.velocity * track.volume).toInt().coerceIn(1, 127), track.channel)
                         val offAt = now + (ev.duration * beatNs).toLong()
                         noteOffs.add(Triple(offAt, ev.note, track.channel))
                     }
@@ -344,6 +344,12 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
         }
         if (track != null) {
             Text("EDIT ${track.name}  •  ${if (track.isBeat) "PAD TRACK" else "NOTE TRACK"}", color = Color.White, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("VOLUME ${(track.volume * 100).roundToInt()}%", color = Color.White, fontSize = 9.sp)
+                Slider(value = track.volume, onValueChange = { v ->
+                    update(project.copy(tracks = project.tracks.mapIndexed { i, t -> if (i == selectedTrack) t.copy(volume = v.coerceIn(0f, 1.5f)) else t }))
+                }, valueRange = 0f..1.5f, modifier = Modifier.weight(1f))
+            }
             if (track.isBeat) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("PAD ${track.pad + 1}", color = Color.White)
