@@ -6,6 +6,7 @@ on:
     paths:
       - 'ToneMaster-V3-M1.zip'
       - 'native-overlay/**'
+      - 'e500-fretless-pack.zip.part-*'
       - 'app/**'
       - '.github/workflows/android-build.yml'
 
@@ -34,6 +35,11 @@ jobs:
 
       - name: Apply native offline app sources
         run: cp -R native-overlay/. _project/ToneMaster-V3/
+
+      - name: Assemble bundled E500 instrument archive
+        run: |
+          mkdir -p _project/ToneMaster-V3/app/src/main/assets/instruments
+          cat e500-fretless-pack.zip.part-* > _project/ToneMaster-V3/app/src/main/assets/instruments/e500-fretless-pack.zip
 
       - name: Verify app has no backend or network dependency
         working-directory: _project/ToneMaster-V3
