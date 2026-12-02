@@ -18,10 +18,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gininda.tonemaster.audio.NativeEngine
+import com.gininda.tonemaster.midi.AndroidMidiInput
 import com.gininda.tonemaster.ui.theme.TM
 import com.gininda.tonemaster.ui.theme.ToneMasterTheme
 
 class MainActivity : ComponentActivity() {
+    private var midiInput: AndroidMidiInput? = null
+
+    override fun onStart() {
+        super.onStart()
+        midiInput = AndroidMidiInput(this).also { it.start() }
+    }
+
+    override fun onStop() {
+        midiInput?.close()
+        midiInput = null
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NativeEngine.start()
@@ -40,11 +54,11 @@ class MainActivity : ComponentActivity() {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatusPanel("ENGINE", if (NativeEngine.loaded) "OBOE READY" else "ENGINE ERROR")
                         StatusPanel("SOUND", "TOUCH TO PLAY")
-                        StatusPanel("MODE", "SYNTH TEST")
+                        StatusPanel("MODE", "USB MIDI + TOUCH")
                     }
                     Text("PLAYABLE KEYBOARD  ·  TWO OCTAVES", color = TM.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     PianoKeyboard(Modifier.fillMaxWidth().weight(1f))
-                    Text("First native audio milestone • oscillator test tone • sample playback and MIDI input come next",
+                    Text("Native low-latency audio • USB MIDI input enabled • E500 samples to follow",
                         color = TM.Muted, fontSize = 11.sp)
                 }
             }
