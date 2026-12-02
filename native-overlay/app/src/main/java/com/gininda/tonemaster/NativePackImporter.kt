@@ -67,7 +67,8 @@ object NativePackImporter {
         return loaded
     }
 
-    fun import(context: Context, uri: Uri, displayName: String = "Imported"): Report {
+    fun import(context: Context, uri: Uri, displayName: String = "Imported", targetSlot: Int? = null): Report {
+        if (targetSlot != null && targetSlot !in 0..3) return Report(0, 1, "Instrument slot must be between 0 and 3")
         val resolvedName = context.contentResolver.query(
             uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
         )?.use { cursor ->
@@ -186,7 +187,8 @@ object NativePackImporter {
                 }
             }
 
-            val mappingsToInstall = layeredMappings
+            val mappingsToInstall = if (targetSlot == null) layeredMappings
+                else layeredMappings.map { it.copy(instrumentSlot = targetSlot) }
             val manifestFile = File(staging, "manifest.json")
             if (manifestBytes != null) {
                 manifestFile.writeBytes(manifestBytes!!)
