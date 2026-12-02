@@ -180,8 +180,8 @@ class MainActivity : ComponentActivity() {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = { loopPicker.launch(arrayOf("audio/*")) }, colors = ButtonDefaults.buttonColors(containerColor = TM.Orange, contentColor = TM.Bg)) { Text("IMPORT LOOP") }
                                     Button(enabled = loopReady, onClick = {
-                                        val p = loopPlayer
-                                        if (p != null) { loopPlaying = !loopPlaying; NativeEngine.setLoopPlaying(loopPlaying) }
+                                        loopPlaying = !loopPlaying
+                                        NativeEngine.setLoopPlaying(loopPlaying)
                                     }) { Text(if (loopPlaying) "PAUSE" else "PLAY") }
                                     OutlinedButton(enabled = loopReady, onClick = { NativeEngine.setLoopPlaying(false); loopPlaying = false }) { Text("STOP") }
                                 }
