@@ -5,6 +5,7 @@ import android.net.Uri
 import com.gininda.tonemaster.audio.NativeEngine
 import java.io.File
 import java.io.FileOutputStream
+import java.io.BufferedInputStream
 import java.util.zip.ZipInputStream
 
 /**
@@ -37,8 +38,14 @@ object NativePackImporter {
         var loaded = 0
         var rejected = 0
         val input = context.contentResolver.openInputStream(uri) ?: return Report(0, 1, "Cannot open selected file")
-        input.use { raw ->
-            if (displayName.endsWith(".zip", true)) {
+        input.use { source ->
+            val raw = BufferedInputStream(source)
+            raw.mark(8)
+            val signature = ByteArray(4)
+            val signatureBytes = raw.read(signature)
+            raw.reset()
+            val isZip = signatureBytes == 4 && signature[0] == 0x50.toByte() && signature[1] == 0x4b.toByte()
+            if (isZip) {
                 ZipInputStream(raw).use { zip ->
                     while (true) {
                         val entry = zip.nextEntry ?: break
@@ -61,7 +68,7 @@ object NativePackImporter {
                         }
                     }
                 }
-            } else if (displayName.endsWith(".wav", true)) {
+            } else if (displayName.endsWith(".wav", true) || (signatureBytes == 4 && String(signature, Charsets.US_ASCII) == "RIFF")) {
                 val note = Regex("(?:note[_ -]?)?(\\d{1,3})", RegexOption.IGNORE_CASE)
                     .find(displayName)?.groupValues?.get(1)?.toIntOrNull()
                 if (note == null || note !in 0..127) rejected++ else {
