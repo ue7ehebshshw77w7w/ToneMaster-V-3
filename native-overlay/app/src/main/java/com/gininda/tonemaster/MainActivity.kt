@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gininda.tonemaster.audio.InstrumentLayerSettings
@@ -117,7 +118,7 @@ class MainActivity : ComponentActivity() {
                             Surface(color = Color(0xFF102B2B), shape = RoundedCornerShape(30.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1D5550))) {
                                 Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(7.dp).background(Color(0xFF55E0B5), RoundedCornerShape(50)))
-                                    Text(status, color = Color(0xFF9CEAD8), fontSize = 9.sp, modifier = Modifier.padding(start = 7.dp), maxLines = 2)
+                                    Text(status, color = Color(0xFF9CEAD8), fontSize = 8.sp, modifier = Modifier.padding(start = 7.dp).widthIn(max = 148.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
