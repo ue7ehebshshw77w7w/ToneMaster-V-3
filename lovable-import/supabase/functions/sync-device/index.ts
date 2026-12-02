@@ -34,7 +34,7 @@ Deno.serve(async req=>{
   else {const r=await adminDb.from("tm_devices").update({app_version:version,last_seen_at:new Date().toISOString()}).eq("id",device.id);if(r.error)return safeError(r.error,"DEVICE_SYNC_FAILED",500,"Device sync failed.");}
   let {data:license,error:licErr}=await adminDb.from("tm_licenses").select("id,status,expires_at").eq("device_id",device.id).eq("status","active").order("created_at",{ascending:false}).limit(1).maybeSingle();
   if(licErr)return safeError(licErr,"LICENSE_LOOKUP_FAILED",500,"Licence status could not be checked.");
-  let source="existing", paymentId:string|null=null;
+  let source=license?"existing":"none", paymentId:string|null=null;
   if(!license&&legacy?.status==="verified")source="legacy_admin_verified";
   if(!license&&!legacy){
    const pays=await adminDb.from("tm_payments").select("id,product_id,amount_minor,currency").eq("user_id",user.id).eq("status","completed").order("completed_at",{ascending:true}).limit(20);
@@ -48,14 +48,20 @@ Deno.serve(async req=>{
    }
   }
   let activationCode:string|null=null;
-  if(!license&&source!=="existing"){
+  if(source!=="none"){
    const prof=await adminDb.from("tm_profiles").select("display_name").eq("user_id",user.id).maybeSingle();
    const customer=(legacy?.customer_name||prof.data?.display_name||"ToneMaster customer").trim().slice(0,100);
    const signed=await sign(code,customer);
    const product=await adminDb.from("tm_products").select("id").eq("code","TONEMASTER_V3").single();
-   const created=await adminDb.from("tm_licenses").insert({user_id:user.id,device_id:device.id,product_id:product.data.id,payment_id:paymentId,status:"active",key_hash:signed.hash,signed_payload:signed.payload,signature_b64:signed.signature,issued_at:new Date().toISOString()}).select("id,status,expires_at").single();
-   if(created.error||!created.data)return safeError(created.error,"AUTO_UNLOCK_FAILED",500,"Purchase verified but automatic unlocking failed. Contact support.");
-   license=created.data;activationCode=signed.code;
+   if(license){
+    const updated=await adminDb.from("tm_licenses").update({key_hash:signed.hash,signed_payload:signed.payload,signature_b64:signed.signature,updated_at:new Date().toISOString()}).eq("id",license.id);
+    if(updated.error)return safeError(updated.error,"LICENCE_REFRESH_FAILED",500,"Your licence could not be refreshed.");
+   }else{
+    const created=await adminDb.from("tm_licenses").insert({user_id:user.id,device_id:device.id,product_id:product.data.id,payment_id:paymentId,status:"active",key_hash:signed.hash,signed_payload:signed.payload,signature_b64:signed.signature,issued_at:new Date().toISOString()}).select("id,status,expires_at").single();
+    if(created.error||!created.data)return safeError(created.error,"AUTO_UNLOCK_FAILED",500,"Purchase verified but automatic unlocking failed. Contact support.");
+    license=created.data;
+   }
+   activationCode=signed.code;
   }
   return respond({registered:true,device:{deviceId:device.device_code,platform:"android",appVersion:version,lastSeenAt:new Date().toISOString()},licenseStatus:license?.status??"not_purchased",licenseId:license?.id??null,expiresAt:license?.expires_at??null,entitlementSource:source,activationCode,autoUnlocked:!!activationCode,serverCheckedAt:new Date().toISOString()});
  }catch(e){return safeError(e,"DEVICE_SYNC_FAILED",400,"Device status could not be synchronised.");}
