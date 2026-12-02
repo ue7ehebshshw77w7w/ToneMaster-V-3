@@ -43,9 +43,22 @@ Deno.serve(async (request) => {
         return safeError(null, "WEBHOOK_EVENT_INVALID", 400, "The verified PayPal event is missing payment references.");
       }
       const { data: payment, error: lookupError } = await adminDb.from("tm_payments")
-        .select("id,status,provider_capture_id").eq("provider", "paypal")
+        .select("id,status,provider_capture_id,amount_minor,currency").eq("provider", "paypal")
         .eq("provider_order_id", orderId).maybeSingle();
       if (lookupError || !payment) return safeError(lookupError, "PAYMENT_NOT_FOUND", 404, "The matching checkout record was not found.");
+      const capturedValue = typeof resource.amount?.value === "string" ? resource.amount.value : "";
+      const capturedCurrency = typeof resource.amount?.currency_code === "string" ? resource.amount.currency_code : "";
+      const amountParts = /^(0|[1-9][0-9]*)(?:\.([0-9]{1,2}))?$/.exec(capturedValue);
+      const capturedMinor = amountParts
+        ? Number(amountParts[1]) * 100 + Number((amountParts[2] ?? "").padEnd(2, "0") || "0")
+        : Number.NaN;
+      if (!Number.isSafeInteger(capturedMinor) || capturedMinor !== payment.amount_minor ||
+          capturedCurrency !== payment.currency.trim()) {
+        return safeError(null, "CAPTURE_AMOUNT_MISMATCH", 400, "The verified PayPal capture does not match the recorded order amount.");
+      }
+      if (payment.provider_capture_id && payment.provider_capture_id !== captureId) {
+        return safeError(null, "CAPTURE_ID_CONFLICT", 409, "A different capture has already been recorded for this order.");
+      }
       if (payment.status === "completed" && payment.provider_capture_id === captureId) {
         return respond({ received: true, duplicate: true });
       }
