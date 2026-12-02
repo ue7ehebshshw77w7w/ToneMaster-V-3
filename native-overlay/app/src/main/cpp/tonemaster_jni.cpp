@@ -63,8 +63,7 @@ public:
         }
         if (!selected) {
             for (auto& voice : voices) {
-                if (!voice.gate.load(std::memory_order_relaxed) &&
-                    voice.envelope < 0.002f) {
+                if (!voice.gate.load(std::memory_order_relaxed)) {
                     selected = &voice;
                     break;
                 }
