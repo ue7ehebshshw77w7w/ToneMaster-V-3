@@ -121,6 +121,7 @@ public:
     std::array<Voice, kVoiceCount> voices;
     std::atomic<unsigned int> nextVoice{0};
     CommandQueue commands;
+    float modulationPhase = 0.0f;
 
     void startVoice(int midi, int velocity) {
         Voice* selected = nullptr;
@@ -163,6 +164,9 @@ public:
         const float master = gMasterLevel.load(std::memory_order_relaxed);
         drainCommands();
         for (int32_t i = 0; i < frames; ++i) {
+            const float lfo = std::sin(modulationPhase);
+            modulationPhase += kTwoPi * 5.0f / sr;
+            if (modulationPhase >= kTwoPi) modulationPhase -= kTwoPi;
             float mixed = 0.0f;
             for (auto& voice : voices) {
                 const float target = voice.gate ? voice.velocity : 0.0f;
@@ -177,8 +181,7 @@ public:
                                 const float frac = static_cast<float>(voice.samplePosition - static_cast<double>(index));
                                 const float a = data[index], b = data[index + 1];
                                 mixed += (a + (b - a) * frac) * voice.envelope;
-                                const float lfo = std::sin(voice.phase * 0.173f);
-                                const double vibratoRatio = std::pow(2.0, (static_cast<double>(lfo * vibrato * 0.5f)) / 12.0);
+                                const double vibratoRatio = std::pow(2.0, (static_cast<double>(lfo * vibrato * 1.0f)) / 12.0);
                                 voice.samplePosition += (static_cast<double>(voice.sample->sampleRate) / sr) * voice.sampleStep * vibratoRatio;
                             } else {
                                 voice.sample = nullptr;
@@ -187,7 +190,6 @@ public:
                             voice.sample = nullptr;
                         }
                     } else {
-                        const float lfo = std::sin(voice.phase * 0.173f);
                         const float hz = voice.frequency * std::pow(2.0f, (lfo * vibrato * 0.5f) / 12.0f);
                         if (hz > 0.0f) {
                             mixed += std::sin(voice.phase) * voice.envelope;
@@ -201,7 +203,7 @@ public:
                     voice.usesSample = false;
                 }
             }
-            const float tremoloGain = 1.0f - (tremolo * 0.5f) * (0.5f + 0.5f * std::sin(static_cast<float>(i) * 0.0f + static_cast<float>(frames) * 0.0f));
+            const float tremoloGain = 1.0f - (tremolo * 0.5f) * (0.5f + 0.5f * lfo);
             mixed *= (0.22f / std::sqrt(static_cast<float>(kVoiceCount))) * master * tremoloGain;
             mixed = std::clamp(mixed, -0.85f, 0.85f);
             out[i * 2] = mixed; out[i * 2 + 1] = mixed;
