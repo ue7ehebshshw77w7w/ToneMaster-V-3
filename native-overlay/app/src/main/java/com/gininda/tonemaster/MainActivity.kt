@@ -69,11 +69,9 @@ class MainActivity : ComponentActivity() {
                 var master by remember { mutableFloatStateOf(85f) }
                 var sustain by remember { mutableStateOf(false) }
                 var keyboardMode by remember { mutableStateOf("SINGLE") }
-                var modWheel by remember { mutableFloatStateOf(0f) }
+                var modulationOn by remember { mutableStateOf(false) }
                 var pitchBend by remember { mutableFloatStateOf(0f) }
-                var effects by remember { mutableStateOf(setOf("VIBRATO")) }
-                var vib by remember { mutableFloatStateOf(25f) }
-                var trem by remember { mutableFloatStateOf(0f) }
+                var effects by remember { mutableStateOf(emptySet<String>()) }
                 var chorus by remember { mutableFloatStateOf(20f) }
                 var reverb by remember { mutableFloatStateOf(18f) }
                 var delay by remember { mutableFloatStateOf(0f) }
@@ -159,15 +157,20 @@ class MainActivity : ComponentActivity() {
                                     ControlBox(mode, if (keyboardMode == mode) "ON" else "OFF", keyboardMode == mode) { keyboardMode = mode }
                                 }
                             }
-                            Column(Modifier.fillMaxWidth().background(TM.Panel, RoundedCornerShape(12.dp)).padding(12.dp)) {
-                                Text("MODULATION WHEEL  " + modWheel.toInt(), color = TM.Text, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Slider(value = modWheel, onValueChange = { modWheel = it; NativeEngine.setPerformanceControls(pitchBend / 50f, modWheel / 127f) }, valueRange = 0f..127f)
+                            Column(Modifier.fillMaxWidth().background(TM.Panel, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = {
+                                    modulationOn = !modulationOn
+                                    NativeEngine.setModulation(if (modulationOn) 1f else 0f, 0f, master / 100f)
+                                }, modifier = Modifier.fillMaxWidth()) { Text(if (modulationOn) "MODULATION • ON" else "MODULATION • OFF") }
                                 Text("PITCH BEND  " + pitchBend.toInt(), color = TM.Text, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Slider(value = pitchBend, onValueChange = { pitchBend = it; NativeEngine.setPerformanceControls(pitchBend / 50f, modWheel / 127f) }, valueRange = -100f..100f)
+                                Slider(value = pitchBend, onValueChange = { pitchBend = it; NativeEngine.setPerformanceControls(pitchBend / 50f, 0f) }, valueRange = -100f..100f)
                             }
-                            Column(Modifier.fillMaxWidth().background(TM.Panel, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                            Column(Modifier.fillMaxWidth().background(TM.Panel, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("MASTER VOLUME  " + master.toInt() + "%", color = TM.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Slider(value = master, onValueChange = { master = it; NativeEngine.setModulation(if ("VIBRATO" in effects) vib / 100f else 0f, if ("TREMOLO" in effects) trem / 100f else 0f, master / 100f) }, valueRange = 0f..100f)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Button(onClick = { master = (master - 5f).coerceAtLeast(0f); NativeEngine.setModulation(if (modulationOn) 1f else 0f, 0f, master / 100f) }, modifier = Modifier.weight(1f)) { Text("− VOLUME") }
+                                    Button(onClick = { master = (master + 5f).coerceAtMost(100f); NativeEngine.setModulation(if (modulationOn) 1f else 0f, 0f, master / 100f) }, modifier = Modifier.weight(1f)) { Text("+ VOLUME") }
+                                }
                             }
                             PianoKeyboard(Modifier.fillMaxWidth().height(190.dp), octave)
                             Text("Touch the keys or connect a USB/Bluetooth MIDI keyboard.", color = TM.Muted, fontSize = 10.sp)
@@ -223,10 +226,10 @@ class MainActivity : ComponentActivity() {
                         }
                         "SOUNDS" -> Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             TitleBlock("SOUND DESIGN", "MODULATION • SPACE • MOVEMENT")
-                            EffectToggle("VIBRATO", "Pitch modulation", effects.contains("VIBRATO")) { effects = if (effects.contains("VIBRATO")) effects - "VIBRATO" else effects + "VIBRATO"; NativeEngine.setModulation(if ("VIBRATO" in effects) vib / 100f else 0f, if ("TREMOLO" in effects) trem / 100f else 0f, master / 100f) }
-                            EffectAmount("VIBRATO DEPTH", vib) { vib = it; NativeEngine.setModulation(if ("VIBRATO" in effects) vib / 100f else 0f, if ("TREMOLO" in effects) trem / 100f else 0f, master / 100f) }
-                            EffectToggle("TREMOLO", "Volume modulation", effects.contains("TREMOLO")) { effects = if (effects.contains("TREMOLO")) effects - "TREMOLO" else effects + "TREMOLO"; NativeEngine.setModulation(if ("VIBRATO" in effects) vib / 100f else 0f, if ("TREMOLO" in effects) trem / 100f else 0f, master / 100f) }
-                            EffectAmount("TREMOLO DEPTH", trem) { trem = it; NativeEngine.setModulation(if ("VIBRATO" in effects) vib / 100f else 0f, if ("TREMOLO" in effects) trem / 100f else 0f, master / 100f) }
+                            Button(onClick = {
+                                modulationOn = !modulationOn
+                                NativeEngine.setModulation(if (modulationOn) 1f else 0f, 0f, master / 100f)
+                            }, modifier = Modifier.fillMaxWidth()) { Text(if (modulationOn) "MODULATION • ON" else "MODULATION • OFF") }
                             EffectToggle("CHORUS", "Widen and thicken the tone", effects.contains("CHORUS")) { effects = if (effects.contains("CHORUS")) effects - "CHORUS" else effects + "CHORUS" }
                             EffectAmount("CHORUS MIX", chorus) { chorus = it }
                             EffectToggle("REVERB", "Room and hall ambience", effects.contains("REVERB")) { effects = if (effects.contains("REVERB")) effects - "REVERB" else effects + "REVERB" }
