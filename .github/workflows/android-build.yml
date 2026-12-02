@@ -6,6 +6,7 @@ on:
     paths:
       - 'ToneMaster-V3-M1.zip'
       - 'native-overlay/**'
+      - 'app/**'
       - '.github/workflows/android-build.yml'
 
 permissions:
