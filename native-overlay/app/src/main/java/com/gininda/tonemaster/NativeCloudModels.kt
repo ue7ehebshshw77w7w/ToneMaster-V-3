@@ -21,7 +21,7 @@ object NativeCloudRoutes {
     const val CATALOGUE = "functions/v1/catalogue"
     const val CREATE_PACK_DOWNLOAD = "functions/v1/create-pack-download"
     const val CHECK_APP_UPDATE = "functions/v1/check-app-update"
-    const val SUPPORT_REPLY = "functions/v1/support-reply"
+    const val CREATE_SUPPORT_TICKET = "functions/v1/create-support-ticket"
 }
 
 data class NativeCloudAuthUser(
