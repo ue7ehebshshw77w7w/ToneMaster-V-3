@@ -61,14 +61,17 @@ Deno.serve(async (request) => {
     if ((recentAttempts ?? 0) > 8) return safeError(null, "ACTIVATION_RATE_LIMITED", 429, "Too many activation attempts. Wait a few minutes and try again.");
 
     const { data: payment, error: paymentError } = await adminDb.from("tm_payments")
-      .select("id,user_id,product_id,status").eq("id", paymentId).maybeSingle();
+      .select("id,user_id,product_id,status,amount_minor,currency").eq("id", paymentId).maybeSingle();
     if (paymentError || !payment || payment.user_id !== user.id || payment.status !== "completed") {
       return safeError(paymentError, "PAYMENT_NOT_COMPLETED", 403, "A verified completed ToneMaster payment is required.");
     }
     const { data: product, error: productError } = await adminDb.from("tm_products")
-      .select("code").eq("id", payment.product_id).maybeSingle();
+      .select("code,price_minor,currency").eq("id", payment.product_id).maybeSingle();
     if (productError || product?.code !== "TONEMASTER_V3") {
       return safeError(productError, "PRODUCT_INVALID", 403, "This payment cannot activate ToneMaster V3.");
+    }
+    if (payment.amount_minor !== product.price_minor || payment.currency.trim() !== product.currency.trim()) {
+      return safeError(null, "PAYMENT_AMOUNT_INVALID", 403, "The completed payment amount does not match the ToneMaster licence price.");
     }
 
     const { data: existingLicense, error: licenseLookupError } = await adminDb.from("tm_licenses")
