@@ -214,13 +214,19 @@ public:
         selected->sample = sampleForNote(midi);
         if (!selected->sample) {
             int bestDistance = 1000;
-            for (int candidate = 24; candidate <= 84; ++candidate) {
+            for (int candidate = 0; candidate <= 127; ++candidate) {
                 const Sample* available = sampleForNote(candidate);
                 if (available) {
                     const int distance = std::abs(candidate - midi);
                     if (distance < bestDistance) { bestDistance = distance; selected->sample = available; }
                 }
             }
+        }
+        // Empty secondary slots stay silent instead of adding the synth fallback.
+        if (!selected->sample && instrumentSlot != 0) {
+            selected->gate = false;
+            selected->keyDown = false;
+            return;
         }
         selected->usesSample = selected->sample != nullptr;
         selected->samplePosition = 0.0;
