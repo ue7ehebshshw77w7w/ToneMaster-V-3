@@ -14,6 +14,7 @@ object NativeEngine {
     external fun nativeSetChannelInstrumentMask(channel: Int, mask: Int)
     external fun nativeSetChannelPerformanceMode(channel: Int, mode: Int, splitPoint: Int)
     external fun nativeSetInstrumentGain(slot: Int, gain: Float)
+    external fun nativeSetChannelGain(channel: Int, gain: Float)
     external fun nativeLoadPad(pad: Int, absolutePath: String): Boolean
     external fun nativeLoadLoop(absolutePath: String): Boolean
     external fun nativeSetLoopPlaying(playing: Boolean)
@@ -55,6 +56,9 @@ object NativeEngine {
     fun setKeyboardInstrumentSlots(vararg slots: Int) = setChannelInstrumentSlots(0, *slots)
     fun setInstrumentGain(slot: Int, gain: Float) {
         if (loaded && slot in 0..3 && gain.isFinite()) nativeSetInstrumentGain(slot, gain.coerceIn(0f, 1f))
+    }
+    fun setChannelGain(channel: Int, gain: Float) {
+        if (loaded && channel in 0..15 && gain.isFinite()) nativeSetChannelGain(channel, gain.coerceIn(0f, 1.5f))
     }
     fun loadPad(pad: Int, path: String): Boolean = loaded && nativeLoadPad(pad, path)
     fun triggerPad(pad: Int) { if (loaded) nativeTriggerPad(pad) }
