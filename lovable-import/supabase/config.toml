@@ -35,3 +35,6 @@ verify_jwt = true
 
 [functions.admin-publish-release]
 verify_jwt = true
+
+[functions.admin-pack-entitlement]
+verify_jwt = true
