@@ -7,6 +7,8 @@ object NativeEngine {
     external fun nativeStart(): Boolean
     external fun nativeLoadSample(midiNote: Int, absolutePath: String): Boolean
     external fun nativeLoadSampleLayer(midiNote: Int, absolutePath: String, layer: Int, velocityMin: Int, velocityMax: Int): Boolean
+    external fun nativeLoadSampleLayerForSlot(slot: Int, midiNote: Int, absolutePath: String, layer: Int, velocityMin: Int, velocityMax: Int): Boolean
+    external fun nativeSetChannelInstrument(channel: Int, slot: Int)
     external fun nativeLoadPad(pad: Int, absolutePath: String): Boolean
     external fun nativeLoadLoop(absolutePath: String): Boolean
     external fun nativeSetLoopPlaying(playing: Boolean)
@@ -24,8 +26,13 @@ object NativeEngine {
     fun start(): Boolean = loaded && nativeStart()
     fun loadSample(note: Int, path: String): Boolean = loaded && nativeLoadSample(note, path)
     fun loadSampleLayer(note: Int, path: String, layer: Int, velocityMin: Int, velocityMax: Int): Boolean =
-        loaded && layer in 0..2 && velocityMin in 1..127 && velocityMax in velocityMin..127 &&
-            nativeLoadSampleLayer(note, path, layer, velocityMin, velocityMax)
+        loadSampleLayerForSlot(0, note, path, layer, velocityMin, velocityMax)
+    fun loadSampleLayerForSlot(slot: Int, note: Int, path: String, layer: Int, velocityMin: Int, velocityMax: Int): Boolean =
+        loaded && slot in 0..3 && layer in 0..2 && velocityMin in 1..127 && velocityMax in velocityMin..127 &&
+            nativeLoadSampleLayerForSlot(slot, note, path, layer, velocityMin, velocityMax)
+    fun setChannelInstrument(channel: Int, slot: Int) {
+        if (loaded && channel in 0..15 && slot in 0..3) nativeSetChannelInstrument(channel, slot)
+    }
     fun loadPad(pad: Int, path: String): Boolean = loaded && nativeLoadPad(pad, path)
     fun triggerPad(pad: Int) { if (loaded) nativeTriggerPad(pad) }
     fun loadLoop(path: String): Boolean = loaded && nativeLoadLoop(path)

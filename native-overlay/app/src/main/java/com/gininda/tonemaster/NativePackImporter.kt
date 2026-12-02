@@ -35,7 +35,7 @@ import java.util.zip.ZipInputStream
 object NativePackImporter {
     data class Report(val loaded: Int, val rejected: Int, val message: String)
 
-    private data class SampleMapping(val relativePath: String, val midiNote: Int, val velocityMin: Int = 1, val velocityMax: Int = 127, val layerIndex: Int = 0)
+    private data class SampleMapping(val relativePath: String, val midiNote: Int, val velocityMin: Int = 1, val velocityMax: Int = 127, val layerIndex: Int = 0, val instrumentSlot: Int = 0)
 
     private val marker = Regex("Marker\\s*#(\\d+)", RegexOption.IGNORE_CASE)
     private val leadingNumber = Regex("^(\\d+)")
@@ -59,7 +59,7 @@ object NativePackImporter {
             selected.forEach { mapping ->
                 val file = safeChild(packDir, mapping.relativePath) ?: return@forEach
                 if (file.isFile && isWaveFile(file) &&
-                    NativeEngine.loadSampleLayer(mapping.midiNote, file.absolutePath, mapping.layerIndex, mapping.velocityMin, mapping.velocityMax)) {
+                    NativeEngine.loadSampleLayerForSlot(mapping.instrumentSlot, mapping.midiNote, file.absolutePath, mapping.layerIndex, mapping.velocityMin, mapping.velocityMax)) {
                     loaded++
                 }
             }
@@ -193,7 +193,7 @@ object NativePackImporter {
             } else {
                 val generated = JSONObject()
                     .put("formatVersion", 1)
-                    .put("instrument", JSONObject().put("name", baseName))
+                    .put("instrument", JSONObject().put("name", baseName).put("slot", mappingsToInstall.firstOrNull()?.instrumentSlot ?: 0))
                 val sampleArray = org.json.JSONArray()
                 mappingsToInstall.forEach { mapping ->
                     sampleArray.put(JSONObject()
@@ -215,7 +215,7 @@ object NativePackImporter {
             var failedLoads = 0
             mappingsToInstall.forEach { mapping ->
                 val file = safeChild(finalDir, mapping.relativePath)
-                if (file != null && file.isFile && NativeEngine.loadSampleLayer(mapping.midiNote, file.absolutePath, mapping.layerIndex, mapping.velocityMin, mapping.velocityMax)) loaded++
+                if (file != null && file.isFile && NativeEngine.loadSampleLayerForSlot(mapping.instrumentSlot, mapping.midiNote, file.absolutePath, mapping.layerIndex, mapping.velocityMin, mapping.velocityMax)) loaded++
                 else failedLoads++
             }
             val totalRejected = rejected + failedLoads
@@ -242,14 +242,17 @@ object NativePackImporter {
             val item = samples.optJSONObject(i) ?: return emptyList()
             val rawPath = item.optString("file", "")
             val path = normalizeEntryPath(rawPath) ?: return emptyList()
-            val note = if (item.has("midiNote")) item.optInt("midiNote", -1)
+            val instrument = root.optJSONObject("instrument") ?: JSONObject()
+        val instrumentSlot = instrument.optInt("slot", 0)
+        if (instrumentSlot !in 0..3) return emptyList()
+        val note = if (item.has("midiNote")) item.optInt("midiNote", -1)
                 else item.optInt("rootNote", -1)
             val velocityMin = item.optInt("velocityMin", 1)
             val velocityMax = item.optInt("velocityMax", 127)
             if (!path.endsWith(".wav", true) || path !in availableFiles ||
                 note !in 0..127 || velocityMin !in 1..127 ||
                 velocityMax !in velocityMin..127 || !usedPaths.add(path)) return emptyList()
-            result += SampleMapping(path, note, velocityMin, velocityMax)
+            result += SampleMapping(path, note, velocityMin, velocityMax, instrumentSlot = instrumentSlot)
         }
         val groups = result.groupBy { it.midiNote }
         if (groups.values.any { group ->

@@ -14,9 +14,11 @@
 namespace {
 constexpr int kVoiceCount = 16;
 constexpr int kVelocityLayerCount = 3;
+constexpr int kInstrumentSlotCount = 4;
 constexpr float kTwoPi = 6.28318530718f;
 struct Sample { int sampleRate = 44100; int rootMidi = 60; int velocityMin = 1; int velocityMax = 127; std::vector<float> data; };
-std::array<std::array<std::atomic<const Sample*>, kVelocityLayerCount>, 128> gSampleLookup{};
+std::array<std::array<std::array<std::atomic<const Sample*>, kVelocityLayerCount>, 128>, kInstrumentSlotCount> gSampleLookup{};
+std::array<std::atomic<int>, 16> gChannelInstrument{};
 std::array<std::atomic<const Sample*>, 20> gPadLookup{};
 std::atomic<const Sample*> gLoopLookup{nullptr};
 std::mutex gSampleMutex;
@@ -127,6 +129,7 @@ std::unique_ptr<Sample> readWavSample(const char* path) {
 struct Voice {
     int midi = -1;
     int channel = 0;
+    int instrumentSlot = 0;
     float frequency = 0.0f;
     float velocity = 0.0f;
     bool gate = false;
@@ -198,10 +201,12 @@ public:
         selected->channel = channel;
         selected->frequency = 440.0f * std::pow(2.0f, (static_cast<float>(midi) - 69.0f) / 12.0f);
         selected->velocity = std::clamp(static_cast<float>(velocity) / 127.0f, 0.0f, 1.0f);
+        const int instrumentSlot = gChannelInstrument[channel].load(std::memory_order_acquire);
+        selected->instrumentSlot = instrumentSlot;
         auto sampleForNote = [&](int note) -> const Sample* {
             if (note < 0 || note > 127) return nullptr;
             for (int layer = 0; layer < kVelocityLayerCount; ++layer) {
-                const Sample* candidate = gSampleLookup[note][layer].load(std::memory_order_acquire);
+                const Sample* candidate = gSampleLookup[instrumentSlot][note][layer].load(std::memory_order_acquire);
                 if (candidate && velocity >= candidate->velocityMin && velocity <= candidate->velocityMax) return candidate;
             }
             return nullptr;
@@ -370,8 +375,8 @@ bool startEngine() {
 }
 }
 
-bool loadInstrumentSample(JNIEnv* env, jint midi, jstring path, jint layer, jint velocityMin, jint velocityMax) {
-    if (midi < 0 || midi > 127 || !path || layer < 0 || layer >= kVelocityLayerCount ||
+bool loadInstrumentSample(JNIEnv* env, jint slot, jint midi, jstring path, jint layer, jint velocityMin, jint velocityMax) {
+    if (slot < 0 || slot >= kInstrumentSlotCount || midi < 0 || midi > 127 || !path || layer < 0 || layer >= kVelocityLayerCount ||
         velocityMin < 1 || velocityMax > 127 || velocityMin > velocityMax) return false;
     const char* chars = env->GetStringUTFChars(path, nullptr);
     if (!chars) return false;
@@ -383,16 +388,23 @@ bool loadInstrumentSample(JNIEnv* env, jint midi, jstring path, jint layer, jint
     sample->velocityMax = velocityMax;
     const Sample* raw = retainSample(std::move(sample));
     if (!raw) return false;
-    gSampleLookup[midi][layer].store(raw, std::memory_order_release);
+    gSampleLookup[slot][midi][layer].store(raw, std::memory_order_release);
     return true;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeStart(JNIEnv*, jobject) { return startEngine() ? JNI_TRUE : JNI_FALSE; }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeLoadSample(JNIEnv* env, jobject, jint midi, jstring path) {
-    return loadInstrumentSample(env, midi, path, 0, 1, 127) ? JNI_TRUE : JNI_FALSE;
+    return loadInstrumentSample(env, 0, midi, path, 0, 1, 127) ? JNI_TRUE : JNI_FALSE;
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeLoadSampleLayer(JNIEnv* env, jobject, jint midi, jstring path, jint layer, jint velocityMin, jint velocityMax) {
-    return loadInstrumentSample(env, midi, path, layer, velocityMin, velocityMax) ? JNI_TRUE : JNI_FALSE;
+    return loadInstrumentSample(env, 0, midi, path, layer, velocityMin, velocityMax) ? JNI_TRUE : JNI_FALSE;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeLoadSampleLayerForSlot(JNIEnv* env, jobject, jint slot, jint midi, jstring path, jint layer, jint velocityMin, jint velocityMax) {
+    return loadInstrumentSample(env, slot, midi, path, layer, velocityMin, velocityMax) ? JNI_TRUE : JNI_FALSE;
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetChannelInstrument(JNIEnv*, jobject, jint channel, jint slot) {
+    if (channel < 0 || channel > 15 || slot < 0 || slot >= kInstrumentSlotCount) return;
+    gChannelInstrument[channel].store(slot, std::memory_order_release);
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeLoadLoop(JNIEnv* env, jobject, jstring path) {
     if (!path) return JNI_FALSE;
