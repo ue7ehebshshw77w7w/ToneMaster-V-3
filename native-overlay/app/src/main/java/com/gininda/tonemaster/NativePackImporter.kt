@@ -63,7 +63,7 @@ object NativePackImporter {
     }
 
     fun deletePack(context: Context, packId: String): Boolean {
-        if (packId.isBlank() || packId.contains('/') || packId.contains('\\\\') || packId.startsWith(".")) return false
+        if (packId.isBlank() || packId.contains('/') || packId.contains('\\') || packId.startsWith(".")) return false
         val root = File(context.filesDir, "instruments").canonicalFile
         val target = File(root, packId).canonicalFile
         if (target.parentFile != root || !target.isDirectory) return false
