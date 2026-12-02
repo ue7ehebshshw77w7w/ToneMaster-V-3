@@ -6,16 +6,70 @@
 #include <mutex>
 #include <algorithm>
 #include <array>
+#include <vector>
+#include <fstream>
+#include <cstdint>
+#include <cstring>
 
 namespace {
 constexpr int kVoiceCount = 16;
 constexpr float kTwoPi = 6.28318530718f;
+struct Sample { int sampleRate = 44100; std::vector<float> data; };
+std::array<std::atomic<const Sample*>, 128> gSampleLookup{};
+std::mutex gSampleMutex;
+std::vector<std::unique_ptr<Sample>> gOwnedSamples;
+
+uint16_t u16(const unsigned char* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
+uint32_t u32(const unsigned char* p) { return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24); }
+
+std::unique_ptr<Sample> readPcm16Wav(const char* path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return nullptr;
+    unsigned char header[12];
+    if (!in.read(reinterpret_cast<char*>(header), 12) || std::memcmp(header, "RIFF", 4) || std::memcmp(header + 8, "WAVE", 4)) return nullptr;
+    uint16_t format = 0, channels = 0, bits = 0;
+    uint32_t rate = 0;
+    std::vector<unsigned char> pcm;
+    while (in) {
+        unsigned char chunk[8];
+        if (!in.read(reinterpret_cast<char*>(chunk), 8)) break;
+        const uint32_t size = u32(chunk + 4);
+        if (!std::memcmp(chunk, "fmt ", 4)) {
+            std::vector<unsigned char> fmt(size);
+            if (size < 16 || !in.read(reinterpret_cast<char*>(fmt.data()), size)) return nullptr;
+            format = u16(fmt.data()); channels = u16(fmt.data() + 2);
+            rate = u32(fmt.data() + 4); bits = u16(fmt.data() + 14);
+        } else if (!std::memcmp(chunk, "data", 4)) {
+            pcm.resize(size);
+            if (!in.read(reinterpret_cast<char*>(pcm.data()), size)) return nullptr;
+        } else {
+            in.seekg(size, std::ios::cur);
+        }
+        if (size & 1) in.seekg(1, std::ios::cur);
+        if (!pcm.empty() && format != 0) break;
+    }
+    if (format != 1 || bits != 16 || (channels != 1 && channels != 2) || rate == 0 || pcm.empty()) return nullptr;
+    const size_t frames = pcm.size() / (2 * channels);
+    auto sample = std::make_unique<Sample>();
+    sample->sampleRate = static_cast<int>(rate);
+    sample->data.resize(frames);
+    for (size_t i = 0; i < frames; ++i) {
+        const int16_t left = static_cast<int16_t>(u16(pcm.data() + i * channels * 2));
+        if (channels == 2) {
+            const int16_t right = static_cast<int16_t>(u16(pcm.data() + i * 4 + 2));
+            sample->data[i] = (static_cast<float>(left) + static_cast<float>(right)) / 65536.0f;
+        } else sample->data[i] = static_cast<float>(left) / 32768.0f;
+    }
+    return sample;
+}
 
 struct Voice {
     std::atomic<int> midi{-1};
     std::atomic<float> frequency{0.0f};
     std::atomic<float> velocity{0.0f};
     std::atomic<bool> gate{false};
+    const Sample* sample = nullptr;
+    double samplePosition = 0.0;
     float phase = 0.0f;
     float envelope = 0.0f;
 };
@@ -31,103 +85,96 @@ public:
         for (int32_t i = 0; i < frames; ++i) {
             float mixed = 0.0f;
             for (auto& voice : voices) {
-                const float target = voice.gate.load(std::memory_order_relaxed)
-                    ? voice.velocity.load(std::memory_order_relaxed) : 0.0f;
-                const float hz = voice.frequency.load(std::memory_order_relaxed);
+                const float target = voice.gate.load(std::memory_order_relaxed) ? voice.velocity.load(std::memory_order_relaxed) : 0.0f;
                 const float coeff = target > voice.envelope ? 0.0045f : 0.0008f;
                 voice.envelope += (target - voice.envelope) * coeff;
-                if (voice.envelope > 0.0001f && hz > 0.0f) {
-                    mixed += std::sin(voice.phase) * voice.envelope;
-                    voice.phase += kTwoPi * hz / sr;
-                    if (voice.phase >= kTwoPi) voice.phase -= kTwoPi;
+                if (voice.envelope > 0.0001f) {
+                    if (voice.sample && !voice.sample->data.empty()) {
+                        const auto& data = voice.sample->data;
+                        const size_t index = static_cast<size_t>(voice.samplePosition);
+                        if (index + 1 < data.size()) {
+                            const float frac = static_cast<float>(voice.samplePosition - static_cast<double>(index));
+                            const float a = data[index], b = data[index + 1];
+                            mixed += (a + (b - a) * frac) * voice.envelope;
+                            voice.samplePosition += static_cast<double>(voice.sample->sampleRate) / sr;
+                        } else {
+                            voice.sample = nullptr;
+                        }
+                    } else {
+                        const float hz = voice.frequency.load(std::memory_order_relaxed);
+                        if (hz > 0.0f) {
+                            mixed += std::sin(voice.phase) * voice.envelope;
+                            voice.phase += kTwoPi * hz / sr;
+                            if (voice.phase >= kTwoPi) voice.phase -= kTwoPi;
+                        }
+                    }
                 } else if (voice.envelope <= 0.0001f) {
                     voice.envelope = 0.0f;
+                    voice.sample = nullptr;
                 }
             }
-            // Headroom for simultaneous notes; a gentle limiter avoids hard clipping.
             mixed *= 0.22f / std::sqrt(static_cast<float>(kVoiceCount));
             mixed = std::clamp(mixed, -0.85f, 0.85f);
-            out[i * 2] = mixed;
-            out[i * 2 + 1] = mixed;
+            out[i * 2] = mixed; out[i * 2 + 1] = mixed;
         }
         return oboe::DataCallbackResult::Continue;
     }
 
     void noteOn(int midi, int velocity) {
         Voice* selected = nullptr;
-        for (auto& voice : voices) {
-            if (voice.midi.load(std::memory_order_relaxed) == midi) {
-                selected = &voice;
-                break;
-            }
-        }
-        if (!selected) {
-            for (auto& voice : voices) {
-                if (!voice.gate.load(std::memory_order_relaxed)) {
-                    selected = &voice;
-                    break;
-                }
-            }
-        }
+        for (auto& voice : voices) if (voice.midi.load(std::memory_order_relaxed) == midi) { selected = &voice; break; }
+        if (!selected) for (auto& voice : voices) if (!voice.gate.load(std::memory_order_relaxed)) { selected = &voice; break; }
         if (!selected) selected = &voices[nextVoice.fetch_add(1) % kVoiceCount];
         const float hz = 440.0f * std::pow(2.0f, (static_cast<float>(midi) - 69.0f) / 12.0f);
         selected->midi.store(midi, std::memory_order_relaxed);
         selected->frequency.store(hz, std::memory_order_relaxed);
         selected->velocity.store(std::clamp(static_cast<float>(velocity) / 127.0f, 0.0f, 1.0f), std::memory_order_relaxed);
+        selected->sample = (midi >= 0 && midi < 128) ? gSampleLookup[midi].load(std::memory_order_acquire) : nullptr;
+        selected->samplePosition = 0.0;
         selected->gate.store(true, std::memory_order_release);
     }
-
     void noteOff(int midi) {
-        for (auto& voice : voices) {
-            if (voice.midi.load(std::memory_order_relaxed) == midi) {
-                voice.gate.store(false, std::memory_order_release);
-            }
-        }
+        for (auto& voice : voices) if (voice.midi.load(std::memory_order_relaxed) == midi) voice.gate.store(false, std::memory_order_release);
     }
 };
 
 std::shared_ptr<oboe::AudioStream> stream;
 std::shared_ptr<ToneCallback> callback;
 std::mutex streamMutex;
-
 bool startEngine() {
     std::lock_guard<std::mutex> lock(streamMutex);
     if (stream && stream->getState() == oboe::StreamState::Started) return true;
     callback = std::make_shared<ToneCallback>();
     oboe::AudioStreamBuilder builder;
-    builder.setDirection(oboe::Direction::Output)
-        ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
-        ->setSharingMode(oboe::SharingMode::Shared)
-        ->setFormat(oboe::AudioFormat::Float)
-        ->setChannelCount(2)
-        ->setSampleRate(48000)
-        ->setDataCallback(callback.get());
+    builder.setDirection(oboe::Direction::Output)->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+        ->setSharingMode(oboe::SharingMode::Shared)->setFormat(oboe::AudioFormat::Float)
+        ->setChannelCount(2)->setSampleRate(48000)->setDataCallback(callback.get());
     oboe::Result result = builder.openStream(stream);
     if (result != oboe::Result::OK || !stream) return false;
     return stream->requestStart() == oboe::Result::OK;
 }
 }
 
-extern "C" JNIEXPORT jboolean JNICALL
-Java_com_gininda_tonemaster_audio_NativeEngine_nativeStart(JNIEnv*, jobject) {
-    return startEngine() ? JNI_TRUE : JNI_FALSE;
+extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeStart(JNIEnv*, jobject) { return startEngine() ? JNI_TRUE : JNI_FALSE; }
+extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeLoadSample(JNIEnv* env, jobject, jint midi, jstring path) {
+    if (midi < 0 || midi > 127 || !path) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(path, nullptr);
+    if (!chars) return JNI_FALSE;
+    auto sample = readPcm16Wav(chars);
+    env->ReleaseStringUTFChars(path, chars);
+    if (!sample) return JNI_FALSE;
+    const Sample* raw = sample.get();
+    { std::lock_guard<std::mutex> lock(gSampleMutex); gOwnedSamples.push_back(std::move(sample)); }
+    gSampleLookup[midi].store(raw, std::memory_order_release);
+    return JNI_TRUE;
 }
-extern "C" JNIEXPORT void JNICALL
-Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOn(JNIEnv*, jobject, jint midi, jint vel) {
-    if (!startEngine() || !callback) return;
-    callback->noteOn(midi, vel);
-}
-extern "C" JNIEXPORT void JNICALL
-Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOff(JNIEnv*, jobject, jint midi) {
-    if (callback) callback->noteOff(midi);
-}
-extern "C" JNIEXPORT void JNICALL
-Java_com_gininda_tonemaster_audio_NativeEngine_nativeStop(JNIEnv*, jobject) {
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOn(JNIEnv*, jobject, jint midi, jint vel) { if (!startEngine() || !callback) return; callback->noteOn(midi, vel); }
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOff(JNIEnv*, jobject, jint midi) { if (callback) callback->noteOff(midi); }
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeStop(JNIEnv*, jobject) {
     std::lock_guard<std::mutex> lock(streamMutex);
     if (stream) { stream->requestStop(); stream->close(); stream.reset(); }
     callback.reset();
 }
-extern "C" JNIEXPORT jstring JNICALL
-Java_com_gininda_tonemaster_audio_NativeEngine_nativeVersion(JNIEnv* env, jobject) {
-    return env->NewStringUTF("ToneMaster native synth 0.3 (Oboe low-latency 16-voice test engine)");
+extern "C" JNIEXPORT jstring JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeVersion(JNIEnv* env, jobject) {
+    return env->NewStringUTF("ToneMaster native sample engine 0.4 (Oboe low-latency WAV playback)");
 }
