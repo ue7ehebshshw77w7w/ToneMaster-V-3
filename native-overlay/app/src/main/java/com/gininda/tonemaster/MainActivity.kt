@@ -37,6 +37,8 @@ import kotlin.math.roundToInt
 class MainActivity : ComponentActivity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val statusState = mutableStateOf("Preparing audio engine…")
+    private val loadedPadsState = mutableStateOf(setOf<Int>())
+    private val loopLoadedState = mutableStateOf(false)
     private var midiInput: AndroidMidiInput? = null
     private val sequencerExecutor = Executors.newSingleThreadScheduledExecutor()
     private var sequencerTask: ScheduledFuture<*>? = null
@@ -58,8 +60,8 @@ class MainActivity : ComponentActivity() {
                 var pitchBend by remember { mutableFloatStateOf(0f) }
                 var master by remember { mutableFloatStateOf(0.85f) }
                 var selectedPad by remember { mutableIntStateOf(0) }
-                var loadedPads by remember { mutableStateOf(setOf<Int>()) }
-                var loopLoaded by remember { mutableStateOf(false) }
+                var loadedPads by remember { loadedPadsState }
+                var loopLoaded by remember { loopLoadedState }
                 var loopPlaying by remember { mutableStateOf(false) }
                 val sequenceSteps = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(false) } } }
                 var sequenceBpm by remember { mutableIntStateOf(120) }
@@ -364,7 +366,16 @@ class MainActivity : ComponentActivity() {
             val bundledE500Ready = started && BundledE500Installer.ensureInstalled(this)
             val loaded = if (started) NativePackImporter.loadInstalled(this) else 0
             InstrumentLayerSettings.restore(this)
+            val beatsDirectory = File(filesDir, "beats")
+            val restoredPads = if (started && beatsDirectory.isDirectory) (0 until 20).filter { pad ->
+                val padFile = File(beatsDirectory, "pad_${(pad + 1).toString().padStart(2, '0')}.wav")
+                padFile.isFile && padFile.length() > 44L && NativeEngine.loadPad(pad, padFile.absolutePath)
+            }.toSet() else emptySet()
+            val savedLoop = File(beatsDirectory, "main_loop.wav")
+            val restoredLoop = started && savedLoop.isFile && savedLoop.length() > 44L && NativeEngine.loadLoop(savedLoop.absolutePath)
             runOnUiThread {
+                loadedPadsState.value = restoredPads
+                loopLoadedState.value = restoredLoop
                 if (started) midiInput = AndroidMidiInput(this).also { it.start() }
                 statusState.value = if (!started) "AUDIO ENGINE UNAVAILABLE" else
                     if (bundledE500Ready && loaded > 0) "AUDIO READY • E500 • $loaded SAMPLES" else "AUDIO READY • $loaded SAMPLES"
@@ -375,6 +386,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         midiInput?.close()
         midiInput = null
+        sequencerTask?.cancel(true)
+        sequencerExecutor.shutdownNow()
         ioExecutor.shutdown()
         super.onDestroy()
     }
