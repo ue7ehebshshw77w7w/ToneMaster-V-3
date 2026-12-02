@@ -57,7 +57,7 @@ object NativePackImporter {
             } catch (_: Exception) { JSONObject() }
             val name = manifest.optJSONObject("instrument")?.optString("name")
                 ?.takeIf { it.isNotBlank() } ?: dir.name
-            val samples = dir.walkTopDown().filter { it.isFile && it.extension.equals("wav", true) }.toList()
+            val samples = dir.walkTopDown().filter { it.isFile && (it.extension.equals("wav", true) || it.extension.equals("tmenc", true)) }.toList()
             InstalledPack(dir.name, name, samples.size, samples.sumOf { it.length() })
         }?.sortedBy { it.name.lowercase() } ?: emptyList()
     }
