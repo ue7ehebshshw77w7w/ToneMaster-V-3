@@ -4,14 +4,11 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - '**/*.kt'
-      - '**/*.java'
-      - '**/*.xml'
-      - '**/*.gradle'
-      - '**/*.gradle.kts'
-      - '**/gradle-wrapper.properties'
       - 'ToneMaster-V3-M1.zip'
       - '.github/workflows/android-build.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -26,39 +23,24 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Unpack uploaded project archive
-        shell: bash
+      - name: Unpack Android project
         run: |
-          if [ -f ToneMaster-V3-M1.zip ]; then
-            mkdir -p _project
-            unzip -q ToneMaster-V3-M1.zip -d _project
-          fi
+          mkdir -p _project
+          unzip -q ToneMaster-V3-M1.zip -d _project
+          test -f _project/ToneMaster-V3/settings.gradle.kts
 
-      - name: Locate Gradle wrapper
-        id: gradle
-        shell: bash
-        run: |
-          WRAPPER="$(find . -type f -name gradlew -not -path './.git/*' | head -n 1)"
-          if [ -z "$WRAPPER" ]; then
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "::error::No gradlew was found. The uploaded project needs an Android Gradle project and Gradle wrapper before an APK can be built."
-            exit 1
-          fi
-          chmod +x "$WRAPPER"
-          echo "wrapper=$WRAPPER" >> "$GITHUB_OUTPUT"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Build debug APK
-        shell: bash
-        run: |
-          WRAPPER="${{ steps.gradle.outputs.wrapper }}"
-          PROJECT_DIR="$(dirname "$WRAPPER")"
-          cd "$PROJECT_DIR"
-          ./gradlew --no-daemon assembleDebug
+        working-directory: _project/ToneMaster-V3
+        run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ToneMaster-debug-apk
-          path: |
-            **/build/outputs/apk/**/*.apk
+          path: _project/ToneMaster-V3/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
