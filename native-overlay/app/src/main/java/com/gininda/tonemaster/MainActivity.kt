@@ -11,7 +11,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -131,7 +130,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ", "STUDIO", "LIBRARY", "LICENCE").forEach { item ->
+                        listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ", "STUDIO", "LIBRARY", "LICENCE", "ACCOUNT").forEach { item ->
                             Button(onClick = { page = item }, shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = if (page == item) Color(0xFF176B9B) else Color(0xFF182337)),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
@@ -371,6 +370,9 @@ class MainActivity : ComponentActivity() {
                         }
                         "LICENCE" -> {
                             NativeLicencePage(this@MainActivity) { message -> status = message }
+                        }
+                        "ACCOUNT" -> {
+                            NativeCloudPage(this@MainActivity, ioExecutor) { message -> status = message }
                         }
                         else -> {
                             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
