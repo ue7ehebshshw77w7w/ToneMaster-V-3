@@ -1,0 +1,93 @@
+package com.gininda.tonemaster
+
+/**
+ * Typed contract for the future Lovable/Supabase connection.
+ * This file deliberately contains no credentials, HTTP client, or fake responses.
+ * Configure only the project URL and public anon key after the backend is deployed.
+ */
+data class NativeCloudConfig(
+    val projectUrl: String,
+    val anonKey: String
+) {
+    fun isConfigured(): Boolean =
+        projectUrl.startsWith("https://") &&
+            projectUrl.removeSuffix("/").contains(".supabase.co") &&
+            anonKey.isNotBlank()
+}
+
+object NativeCloudRoutes {
+    const val CREATE_PAYPAL_ORDER = "functions/v1/create-paypal-order"
+    const val ACTIVATE_LICENSE = "functions/v1/activate-license"
+    const val CATALOGUE = "functions/v1/catalogue"
+    const val CREATE_PACK_DOWNLOAD = "functions/v1/create-pack-download"
+    const val CHECK_APP_UPDATE = "functions/v1/check-app-update"
+    const val SUPPORT_REPLY = "functions/v1/support-reply"
+}
+
+data class NativeCloudDeviceRequest(
+    val deviceId: String,
+    val platform: String = "android",
+    val appVersion: String
+)
+
+data class NativeCloudLicense(
+    val status: String,
+    val customer: String = "",
+    val deviceId: String = "",
+    val activationCode: String? = null,
+    val expiresAt: String? = null
+)
+
+data class NativeCloudProduct(
+    val code: String,
+    val name: String,
+    val priceMinor: Int,
+    val currency: String
+)
+
+data class NativeCloudPack(
+    val id: String,
+    val kind: String,
+    val slug: String,
+    val title: String,
+    val description: String,
+    val version: Int,
+    val sizeBytes: Long,
+    val sampleOrLoopCount: Int,
+    val minAppVersion: String,
+    val owned: Boolean
+)
+
+data class NativeCloudDownload(
+    val packId: String,
+    val signedUrl: String,
+    val expiresAt: String,
+    val sha256: String
+)
+
+data class NativeCloudRelease(
+    val versionName: String,
+    val versionCode: Int,
+    val releaseNotes: String,
+    val minimumSupportedVersion: Int,
+    val mandatory: Boolean,
+    val downloadUrl: String?,
+    val sha256: String
+)
+
+data class NativeCloudAnnouncement(
+    val id: String,
+    val title: String,
+    val body: String,
+    val severity: String,
+    val startsAt: String?,
+    val endsAt: String?
+)
+
+data class NativeCloudSupportTicket(
+    val id: String,
+    val subject: String,
+    val status: String,
+    val createdAt: String,
+    val updatedAt: String
+)
