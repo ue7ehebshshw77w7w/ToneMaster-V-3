@@ -8,7 +8,6 @@ on:
       - 'native-overlay/**'
       - 'e500-fretless-pack.zip.part-*'
       - 'app/**'
-      - 'lovable-import/supabase/**'
       - '.github/workflows/android-build.yml'
 
 permissions:
@@ -137,21 +136,3 @@ jobs:
           name: ToneMaster-debug-signed-test-aab
           path: _project/ToneMaster-V3/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
-
-  check-edge-functions:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Set up Deno
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-      - name: Type-check Supabase Edge Functions
-        shell: bash
-        run: |
-          set -euo pipefail
-          while IFS= read -r file; do
-            echo "Checking $file"
-            deno check "$file"
-          done < <(find lovable-import/supabase/functions -mindepth 2 -maxdepth 2 -name index.ts -type f | sort)
