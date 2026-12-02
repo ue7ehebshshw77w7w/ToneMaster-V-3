@@ -89,3 +89,6 @@ The native app will later be configured with Lovable/Supabase project URL and an
 
 ## Payment receipt screen
 - Add a customer receipt history screen backed by GET customer-receipts. Show receipt number, product, amount/currency, payment date and provider reference where present. Label these as payment receipts, not tax invoices. Do not fabricate a receipt for pending, failed or refunded payments.
+
+## Payment integrity requirement
+The PayPal webhook validates the capture amount and currency against the server-created order before marking it completed; activation independently checks the paid amount against the current product price. Never allow a browser-supplied price to determine the charge or licence issuance. The price comes from the active database product record and PayPal capture is checked server-side.
