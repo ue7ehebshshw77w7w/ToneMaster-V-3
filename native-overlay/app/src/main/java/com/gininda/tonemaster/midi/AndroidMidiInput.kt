@@ -12,15 +12,18 @@ import java.io.Closeable
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * USB/Bluetooth MIDI host input. Incoming note messages are forwarded directly
- * to the native Oboe engine; no Web MIDI or network connection is involved.
+ * Native Android MIDI host input. USB/Bluetooth MIDI notes are forwarded
+ * directly to the Oboe engine; this path does not use browser Web MIDI.
  */
 class AndroidMidiInput(context: Context) : Closeable {
-    private val manager = context.getSystemService(Context.MIDI_SERVICE) as MidiManager
+    private val manager = context.getSystemService(Context.MIDI_SERVICE) as? MidiManager
     private val handler = Handler(Looper.getMainLooper())
     private val opened = ConcurrentHashMap<String, MidiDevice>()
     private val outputPorts = ConcurrentHashMap<String, MidiDevice.MidiOutputPort>()
-    private val heldNotes = ConcurrentHashMap<Int, Int>()
+    private val openingPorts = ConcurrentHashMap.newKeySet<String>()
+    private val heldNotes = mutableSetOf<Int>()
+    private val noteLock = Any()
+    @Volatile private var closed = false
 
     private val receiver = object : MidiReceiver() {
         override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
@@ -28,23 +31,32 @@ class AndroidMidiInput(context: Context) : Closeable {
             val end = offset + count
             while (i < end) {
                 val status = msg[i].toInt() and 0xFF
-                if (status in 0x80..0xEF && i + 2 < end) {
+                if (status in 0x80..0xEF) {
                     val command = status and 0xF0
-                    val note = msg[i + 1].toInt() and 0x7F
-                    val velocity = msg[i + 2].toInt() and 0x7F
-                    val key = ((status and 0x0F) shl 8) or note
-                    when {
-                        command == 0x90 && velocity > 0 -> {
-                            heldNotes[key] = note
-                            NativeEngine.noteOn(note, velocity)
-                        }
-                        command == 0x80 || (command == 0x90 && velocity == 0) -> {
-                            heldNotes.remove(key)
-                            NativeEngine.noteOff(note)
+                    val messageLength = if (command == 0xC0 || command == 0xD0) 2 else 3
+                    if (i + messageLength > end) break
+
+                    if ((command == 0x80 || command == 0x90) && messageLength == 3) {
+                        val note = msg[i + 1].toInt() and 0x7F
+                        val velocity = msg[i + 2].toInt() and 0x7F
+                        val channelNote = ((status and 0x0F) shl 7) or note
+                        val isNoteOn = command == 0x90 && velocity > 0
+                        synchronized(noteLock) {
+                            if (isNoteOn) {
+                                val added = heldNotes.add(channelNote)
+                                val alreadyPlaying = heldNotes.any { it != channelNote && (it and 0x7F) == note }
+                                if (added && !alreadyPlaying) NativeEngine.noteOn(note, velocity)
+                                else if (!added) NativeEngine.noteOn(note, velocity)
+                            } else {
+                                heldNotes.remove(channelNote)
+                                if (heldNotes.none { (it and 0x7F) == note }) NativeEngine.noteOff(note)
+                            }
                         }
                     }
-                    i += 3
+                    i += messageLength
                 } else {
+                    // Ignore system, real-time and stray data bytes. Channel
+                    // voice messages from standard USB keyboards are handled above.
                     i++
                 }
             }
@@ -57,45 +69,71 @@ class AndroidMidiInput(context: Context) : Closeable {
     }
 
     fun start() {
+        if (closed) return
         NativeEngine.start()
-        manager.registerDeviceCallback(deviceCallback, handler)
-        manager.devices.forEach(::openDevice)
+        val midiManager = manager ?: return
+        midiManager.registerDeviceCallback(deviceCallback, handler)
+        midiManager.devices.forEach(::openDevice)
     }
 
     private fun openDevice(info: MidiDeviceInfo) {
-        val outputs = info.ports.filter { it.type == MidiDeviceInfo.PortInfo.TYPE_OUTPUT }
-        outputs.forEach { port ->
+        val midiManager = manager ?: return
+        info.ports.filter { it.type == MidiDeviceInfo.PortInfo.TYPE_OUTPUT }.forEach { port ->
             val key = "${info.id}:${port.portNumber}"
-            if (outputPorts.containsKey(key)) return@forEach
-            manager.openDevice(info, { device ->
-                if (device == null) return@openDevice
-                val output = device.openOutputPort(port.portNumber)
-                if (output == null) {
-                    device.close()
-                    return@openDevice
+            if (!openingPorts.add(key) || outputPorts.containsKey(key)) return@forEach
+            midiManager.openDevice(info, object : MidiManager.OnDeviceOpenedListener {
+                override fun onDeviceOpened(device: MidiDevice?) {
+                    openingPorts.remove(key)
+                    if (device == null) return
+                    if (closed) {
+                        device.close()
+                        return
+                    }
+                    val output = device.openOutputPort(port.portNumber)
+                    if (output == null) {
+                        device.close()
+                        return
+                    }
+                    try {
+                        output.connect(receiver)
+                        opened[key] = device
+                        outputPorts[key] = output
+                    } catch (_: Exception) {
+                        output.close()
+                        device.close()
+                    }
                 }
-                output.connect(receiver)
-                opened[key] = device
-                outputPorts[key] = output
             }, handler)
         }
     }
 
     private fun closeDevice(id: Int) {
         val prefix = "$id:"
+        openingPorts.removeIf { it.startsWith(prefix) }
         outputPorts.keys.filter { it.startsWith(prefix) }.forEach { key ->
-            outputPorts.remove(key)?.disconnect(receiver)
+            outputPorts.remove(key)?.let { port ->
+                try { port.disconnect(receiver) } catch (_: Exception) { }
+                port.close()
+            }
             opened.remove(key)?.close()
         }
     }
 
     override fun close() {
-        manager.unregisterDeviceCallback(deviceCallback)
+        if (closed) return
+        closed = true
+        manager?.unregisterDeviceCallback(deviceCallback)
         outputPorts.keys.toList().forEach { key ->
-            outputPorts.remove(key)?.disconnect(receiver)
+            outputPorts.remove(key)?.let { port ->
+                try { port.disconnect(receiver) } catch (_: Exception) { }
+                port.close()
+            }
             opened.remove(key)?.close()
         }
-        heldNotes.values.toSet().forEach(NativeEngine::noteOff)
-        heldNotes.clear()
+        synchronized(noteLock) {
+            heldNotes.map { it and 0x7F }.toSet().forEach(NativeEngine::noteOff)
+            heldNotes.clear()
+        }
+        openingPorts.clear()
     }
 }
