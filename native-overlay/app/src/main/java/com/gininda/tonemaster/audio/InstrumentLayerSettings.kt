@@ -32,6 +32,19 @@ object InstrumentLayerSettings {
         return true
     }
 
+    fun getActiveSlots(context: Context, channel: Int = 0): Set<Int> {
+        if (channel !in 0..15) return setOf(0)
+        val mask = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_CHANNEL_PREFIX + channel, 1)
+        return (0..3).filter { (mask and (1 shl it)) != 0 }.toSet().ifEmpty { setOf(0) }
+    }
+
+    fun getSlotGain(context: Context, slot: Int): Float {
+        if (slot !in 0..3) return 1f
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getFloat(KEY_GAIN_PREFIX + slot, 1f).coerceIn(0f, 1f)
+    }
+
     /** Call after NativeEngine.start() and after loading the installed sample packs. */
     fun restore(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
