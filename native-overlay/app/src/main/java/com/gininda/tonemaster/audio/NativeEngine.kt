@@ -1,4 +1,4 @@
-package com.gininda.tonemaster.audio
+package com.gininda.tonemaster.audio\n\nimport com.gininda.tonemaster.NativeMidiRecorder
 
 /** Kotlin bridge to the Oboe real-time audio engine. */
 object NativeEngine {
@@ -58,13 +58,13 @@ object NativeEngine {
     fun triggerPad(pad: Int) { if (loaded) nativeTriggerPad(pad) }
     fun loadLoop(path: String): Boolean = loaded && nativeLoadLoop(path)
     fun setLoopPlaying(playing: Boolean) { if (loaded) nativeSetLoopPlaying(playing) }
-    fun noteOn(note: Int, velocity: Int = 100) { if (loaded) nativeNoteOn(note, velocity) }
-    fun noteOff(note: Int) { if (loaded) nativeNoteOff(note) }
+    fun noteOn(note: Int, velocity: Int = 100) { if (loaded) nativeNoteOn(note, velocity); NativeMidiRecorder.noteOn(note, velocity) }
+    fun noteOff(note: Int) { if (loaded) nativeNoteOff(note); NativeMidiRecorder.noteOff(note) }
     fun noteOnChannel(note: Int, velocity: Int, channel: Int) {
-        if (loaded && channel in 0..15) nativeNoteOnChannel(note, velocity, channel)
+        if (loaded && channel in 0..15) nativeNoteOnChannel(note, velocity, channel); if (channel == 0) NativeMidiRecorder.noteOn(note, velocity)
     }
     fun noteOffChannel(note: Int, channel: Int) {
-        if (loaded && channel in 0..15) nativeNoteOffChannel(note, channel)
+        if (loaded && channel in 0..15) nativeNoteOffChannel(note, channel); if (channel == 0) NativeMidiRecorder.noteOff(note)
     }
     fun setSustainChannel(channel: Int, enabled: Boolean) {
         if (loaded && channel in 0..15) nativeSetSustainChannel(channel, enabled)
