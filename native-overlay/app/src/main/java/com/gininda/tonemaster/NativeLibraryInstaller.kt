@@ -54,6 +54,8 @@ object NativeLibraryInstaller {
                 val existing = File(root, "$id/.installed")
                 val expectedHash = pack.optString("sha256")
                 if (existing.isFile && existing.readText().trim() == expectedHash && expectedHash.isNotBlank()) {
+                    val previousPack = File(root, id)
+                    if (previousPack.isDirectory) previousPack.copyRecursively(File(staging, id), overwrite = true)
                     done++
                     return@forEach
                 }
