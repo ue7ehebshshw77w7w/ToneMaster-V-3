@@ -28,6 +28,7 @@ data class NativeCloudConfig(
 object NativeCloudRoutes {
     const val CREATE_PAYPAL_ORDER = "functions/v1/create-paypal-order"
     const val ACTIVATE_LICENSE = "functions/v1/activate-license"
+    const val SYNC_DEVICE = "functions/v1/sync-device"
     const val CATALOGUE = "functions/v1/catalogue"
     const val CREATE_PACK_DOWNLOAD = "functions/v1/create-pack-download"
     const val CHECK_APP_UPDATE = "functions/v1/check-app-update"
