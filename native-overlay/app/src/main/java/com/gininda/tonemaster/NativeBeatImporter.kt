@@ -23,7 +23,7 @@ object NativeBeatImporter {
     }
 
     fun deleteFolder(context: Context, folderId: String): Boolean {
-        if (folderId.isBlank() || folderId.contains('/') || folderId.contains('\\\\') || folderId.startsWith(".")) return false
+        if (folderId.isBlank() || folderId.contains('/') || folderId.contains('\\') || folderId.startsWith(".")) return false
         val root = File(context.filesDir, "beats").canonicalFile
         val target = File(root, folderId).canonicalFile
         return target.parentFile == root && target.isDirectory && target.deleteRecursively()
