@@ -2,7 +2,7 @@
 create table if not exists public.tm_activation_attempts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  payment_id uuid references public.tm_payments(id) on delete set null,
+  payment_id uuid,
   device_code text not null,
   created_at timestamptz not null default now()
 );
