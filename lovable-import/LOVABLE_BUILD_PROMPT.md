@@ -95,3 +95,6 @@ The PayPal webhook validates the capture amount and currency against the server-
 
 ## Support conversation display
 Render the original ticket message and all later customer/admin replies from tm_support_messages ordered by created_at ascending. Migration 008 seeds the original ticket message into the conversation table; do not duplicate it from the ticket row.
+
+## Owner dashboard
+Build an admin-only dashboard using GET admin-dashboard. Show payment totals in ZAR using amount_minor divided by 100, active licences, registered/revoked devices, download activity, open support tickets, published packs/releases and recent payment rows. Never use fake demo sales numbers. If the database is empty, show honest zero states. Do not expose the underlying service-role RPC to the browser.
