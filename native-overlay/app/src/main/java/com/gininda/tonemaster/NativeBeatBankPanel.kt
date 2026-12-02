@@ -16,7 +16,7 @@ import java.io.File
 
 /** Named offline loop-bank selector. It loads only the loop the performer selects. */
 @Composable
-fun NativeBeatBankPanel(context: Context, onLoadLoop: (File) -> Unit) {
+fun NativeBeatBankPanel(context: Context, onBpmChange: (Int) -> Unit, onLoadLoop: (File) -> Unit) {
     var banks by remember { mutableStateOf(NativeBeatImporter.installedFolders(context)) }
     var selectedBankId by remember { mutableStateOf(banks.firstOrNull()?.id.orEmpty()) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -53,7 +53,7 @@ fun NativeBeatBankPanel(context: Context, onLoadLoop: (File) -> Unit) {
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.heightIn(max = 260.dp)) {
                     banks.forEach { bank ->
                         DropdownMenuItem(text = { Text(bank.id.replace('_', ' '), color = Color.White, fontSize = 10.sp) },
-                            onClick = { selectedBankId = bank.id; selectedLoop = 0; menuExpanded = false })
+                            onClick = { selectedBankId = bank.id; selectedLoop = 0; bank.bpm?.let(onBpmChange); menuExpanded = false })
                     }
                 }
             }
