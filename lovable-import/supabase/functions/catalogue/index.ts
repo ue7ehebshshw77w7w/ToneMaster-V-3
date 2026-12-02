@@ -1,5 +1,5 @@
-import { preflight, respond, safeError } from "../_shared/http.ts";
-import { adminDb, requireUser } from "../_shared/supabase.ts";
+import { preflight, respond, safeError } from "./_shared/http.ts";
+import { adminDb, requireUser } from "./_shared/supabase.ts";
 
 Deno.serve(async (request) => {
   const options = preflight(request);
