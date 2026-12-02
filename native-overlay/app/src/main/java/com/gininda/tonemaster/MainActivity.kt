@@ -421,7 +421,7 @@ class MainActivity : ComponentActivity() {
         ioExecutor.execute {
             val started = NativeEngine.start()
             val bundledE500Ready = started && BundledE500Installer.ensureInstalled(this)
-            val loaded = if (started) NativePackImporter.loadInstalled(this) else 0
+            val loaded = if (started && NativeLibraryInstaller.isInstalled(this)) NativePackImporter.loadInstalled(this) else 0
             InstrumentLayerSettings.restore(this)
             val beatsDirectory = File(filesDir, "beats")
             val restoredPads = if (started && beatsDirectory.isDirectory) (0 until 20).filter { pad ->
