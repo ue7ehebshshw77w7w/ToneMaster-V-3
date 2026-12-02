@@ -49,10 +49,24 @@ data class NativeProject(
 object NativeProjectStore {
     private const val PREFS = "tm_native_projects"
     private const val ACTIVE = "active_project"
+    private const val LIBRARY = "project_library"
 
-    fun load(context: Context): NativeProject {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ACTIVE, null)
-            ?: return NativeProject()
+    private fun encode(p: NativeProject): String {
+        val tracks = JSONArray()
+        p.tracks.forEach { t ->
+            val events = JSONArray()
+            t.events.forEach { e -> events.put(JSONObject().put("beat", e.beat).put("duration", e.duration)
+                .put("note", e.note).put("velocity", e.velocity)) }
+            tracks.put(JSONObject().put("id", t.id).put("name", t.name).put("slot", t.slot)
+                .put("channel", t.channel).put("beat", t.isBeat).put("pad", t.pad)
+                .put("volume", t.volume).put("muted", t.muted).put("solo", t.solo).put("events", events))
+        }
+        return JSONObject().put("version", 2).put("name", p.name.take(64)).put("bpm", p.bpm)
+            .put("bars", p.bars).put("quant", p.quant).put("loop", p.loop).put("tracks", tracks).toString()
+    }
+
+    private fun decode(raw: String?): NativeProject {
+        if (raw.isNullOrBlank()) return NativeProject()
         return try {
             val o = JSONObject(raw)
             val a = o.optJSONArray("tracks") ?: JSONArray()
@@ -80,22 +94,51 @@ object NativeProjectStore {
         } catch (_: Exception) { NativeProject() }
     }
 
+    fun load(context: Context): NativeProject {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val active = prefs.getString(ACTIVE, null)
+        if (active != null) return decode(active)
+        return decode(prefs.getString("legacy_active_project", null))
+    }
+
+    fun names(context: Context): List<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val library = try { JSONObject(prefs.getString(LIBRARY, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val names = (0 until library.length()).map { library.names()?.optString(it).orEmpty() }.filter { it.isNotBlank() }.sorted()
+        return names
+    }
+
     fun save(context: Context, p: NativeProject) {
-        val tracks = JSONArray()
-        p.tracks.forEach { t ->
-            val events = JSONArray()
-            t.events.forEach { e -> events.put(JSONObject().put("beat", e.beat).put("duration", e.duration)
-                .put("note", e.note).put("velocity", e.velocity)) }
-            tracks.put(JSONObject().put("id", t.id).put("name", t.name).put("slot", t.slot)
-                .put("channel", t.channel).put("beat", t.isBeat).put("pad", t.pad)
-                .put("volume", t.volume).put("muted", t.muted).put("solo", t.solo).put("events", events))
-        }
-        val json = JSONObject().put("version", 1).put("name", p.name).put("bpm", p.bpm)
-            .put("bars", p.bars).put("quant", p.quant).put("loop", p.loop).put("tracks", tracks)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ACTIVE, json.toString()).apply()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit().putString(ACTIVE, encode(p)).apply()
+    }
+
+    fun saveAs(context: Context, p: NativeProject, requestedName: String): NativeProject {
+        val clean = requestedName.trim().take(48).ifBlank { "Untitled project" }
+        val saved = p.copy(name = clean)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val library = try { JSONObject(prefs.getString(LIBRARY, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        library.put(clean, encode(saved))
+        prefs.edit().putString(LIBRARY, library.toString()).putString(ACTIVE, encode(saved)).apply()
+        return saved
+    }
+
+    fun open(context: Context, name: String): NativeProject? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val library = try { JSONObject(prefs.getString(LIBRARY, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val raw = library.optString(name, null) ?: return null
+        val project = decode(raw)
+        prefs.edit().putString(ACTIVE, raw).apply()
+        return project
+    }
+
+    fun delete(context: Context, name: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val library = try { JSONObject(prefs.getString(LIBRARY, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        library.remove(name)
+        prefs.edit().putString(LIBRARY, library.toString()).apply()
     }
 }
-
 /** Schedules note and pad events against a monotonic clock; tempo changes never alter sample pitch. */
 class NativeProjectTransport(private val project: () -> NativeProject) {
     private val executor = Executors.newSingleThreadScheduledExecutor()
@@ -168,7 +211,8 @@ class NativeProjectTransport(private val project: () -> NativeProject) {
 @Composable
 fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
     var project by remember { mutableStateOf(NativeProjectStore.load(context)) }
-    var playing by remember { mutableStateOf(false) }\n    var recording by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
     var selectedTrack by remember { mutableIntStateOf(0) }
     val transport = remember { NativeProjectTransport { project } }
     DisposableEffect(Unit) { onDispose { transport.close() } }
@@ -185,7 +229,17 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
                 Text(if (playing) "STOP" else "PLAY")
             }
             OutlinedButton(onClick = { update(project.copy(name = "Untitled project", tracks = emptyList())); selectedTrack = 0 }) { Text("NEW") }
-            Button(onClick = { NativeProjectStore.save(context, project); onStatus("PROJECT SAVED") }) { Text("SAVE") }\n            Button(enabled = !playing || recording, onClick = {\n                if (!recording) { NativeMidiRecorder.start(project.bpm); recording = true; onStatus("RECORDING MIDI PERFORMANCE") }\n                else {\n                    val events = NativeMidiRecorder.finish(project.quant); recording = false\n                    val index = selectedTrack.coerceIn(0, (project.tracks.size - 1).coerceAtLeast(0))\n                    val chosen = project.tracks.getOrNull(index)\n                    if (chosen != null && !chosen.isBeat) { update(project.copy(tracks = project.tracks.mapIndexed { i, t -> if (i == index) t.copy(events = (t.events + events).sortedBy { it.beat }) else t })); onStatus("${events.size} NOTES RECORDED") }\n                    else onStatus("SELECT AN INSTRUMENT TRACK FIRST")\n                }\n            }) { Text(if (recording) "STOP REC" else "REC") }
+            Button(onClick = { NativeProjectStore.save(context, project); onStatus("PROJECT SAVED") }) { Text("SAVE") }
+            Button(enabled = !playing || recording, onClick = {
+                if (!recording) { NativeMidiRecorder.start(project.bpm); recording = true; onStatus("RECORDING MIDI PERFORMANCE") }
+                else {
+                    val events = NativeMidiRecorder.finish(project.quant); recording = false
+                    val index = selectedTrack.coerceIn(0, (project.tracks.size - 1).coerceAtLeast(0))
+                    val chosen = project.tracks.getOrNull(index)
+                    if (chosen != null && !chosen.isBeat) { update(project.copy(tracks = project.tracks.mapIndexed { i, t -> if (i == index) t.copy(events = (t.events + events).sortedBy { it.beat }) else t })); onStatus("${events.size} NOTES RECORDED") }
+                    else onStatus("SELECT AN INSTRUMENT TRACK FIRST")
+                }
+            }) { Text(if (recording) "STOP REC" else "REC") }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("BPM ${project.bpm}", color = Color.White, fontSize = 11.sp)
