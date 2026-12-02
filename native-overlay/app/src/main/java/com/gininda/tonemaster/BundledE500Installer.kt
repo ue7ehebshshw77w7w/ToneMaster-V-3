@@ -107,7 +107,7 @@ object BundledE500Installer {
             File(directory, ".bundled-e500").isFile
 
     private fun normalizePath(raw: String): String? {
-        val normalized = raw.replace('\\', '/')
+        val normalized = raw.replace('\\', '/').trimEnd('/')
         if (normalized.isBlank() || normalized.startsWith('/') ||
             normalized.contains(':') ||
             normalized.split('/').any { it == ".." || it.isBlank() }) return null
