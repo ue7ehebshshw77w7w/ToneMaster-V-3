@@ -46,13 +46,17 @@ object NativeBeatImporter {
                     val isZip = sigRead == 4 && signature[0] == 0x50.toByte() && signature[1] == 0x4b.toByte()
                     if (isZip) {
                         ZipInputStream(input).use { zip ->
+                            var entryCount = 0
+                            var packBytes = 0L
                             while (true) {
                                 val entry = zip.nextEntry ?: break
+                                entryCount++
+                                if (entryCount > 256) throw IllegalArgumentException("Beat pack has too many files")
                                 try {
                                     if (!entry.isDirectory && entry.name.endsWith(".wav", true)) {
                                         val base = entry.name.substringAfterLast('/').substringAfterLast('\\')
                                         val loopNo = Regex("^(\\d+)").find(base)?.groupValues?.get(1)?.toIntOrNull()
-                                        if (loopNo != null && loopNo in 1..128) {
+                                        if (loopNo != null && loopNo in 1..15) {
                                             val folderName = entry.name.substringBeforeLast('/', "Loops").substringAfterLast('/')
                                                 .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                             val dir = File(root, folderName).apply { mkdirs() }
@@ -61,7 +65,8 @@ object NativeBeatImporter {
                                                 val buf = ByteArray(32 * 1024); var total = 0L
                                                 while (true) {
                                                     val n = zip.read(buf); if (n < 0) break
-                                                    total += n; if (total > 256L * 1024 * 1024) throw IllegalArgumentException("Loop too large")
+                                                    total += n; packBytes += n
+                                                    if (total > 64L * 1024 * 1024 || packBytes > 512L * 1024 * 1024) throw IllegalArgumentException("Beat pack is too large")
                                                     out.write(buf, 0, n)
                                                 }
                                             }
@@ -73,7 +78,16 @@ object NativeBeatImporter {
                         }
                     } else if (name.endsWith(".wav", true)) {
                         val dest = File(root, "beat_${System.currentTimeMillis()}_$index.wav")
-                        FileOutputStream(dest).use { input.copyTo(it) }
+                        FileOutputStream(dest).use { out ->
+                            val buffer = ByteArray(32 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val n = input.read(buffer); if (n < 0) break
+                                total += n
+                                if (total > 64L * 1024 * 1024) throw IllegalArgumentException("Beat WAV is too large")
+                                out.write(buffer, 0, n)
+                            }
+                        }
                         if (isWave(dest)) output += dest else { dest.delete(); rejected++ }
                     } else rejected++
                 }
