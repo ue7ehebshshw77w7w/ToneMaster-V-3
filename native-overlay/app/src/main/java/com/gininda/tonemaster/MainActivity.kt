@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity() {
             ToneMasterTheme {
                 var status by remember { statusState }
                 var activeSlots by remember { mutableStateOf(InstrumentLayerSettings.getActiveSlots(this)) }
+                var performanceMode by remember { mutableIntStateOf(InstrumentLayerSettings.getPerformanceMode(this)) }
+                var splitPoint by remember { mutableIntStateOf(InstrumentLayerSettings.getSplitPoint(this)) }
                 val gains = remember { mutableStateListOf<Float>().apply {
                     repeat(4) { add(InstrumentLayerSettings.getSlotGain(this@MainActivity, it)) }
                 } }
@@ -196,8 +198,29 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     }
-                                    Text("Need more controls?", color = Color(0xFFFFA04D), fontSize = 9.sp)
-                                    Text("Open Mixer and Control tabs", color = Color(0xFF8796AC), fontSize = 9.sp)
+                                    Text("PERFORMANCE MODE", color = Color(0xFFFFA04D), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    val modeNames = listOf("LAYERS", "SINGLE", "DUAL", "SPLIT", "MAIN+DUAL", "MAIN+SPLIT")
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        modeNames.chunked(2).forEachIndexed { rowIndex, names ->
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                names.forEachIndexed { colIndex, name ->
+                                                    val modeIndex = rowIndex * 2 + colIndex
+                                                    OutlinedButton(onClick = {
+                                                        performanceMode = modeIndex
+                                                        InstrumentLayerSettings.setPerformanceMode(this@MainActivity, 0, performanceMode, splitPoint)
+                                                    }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 3.dp), modifier = Modifier.weight(1f),
+                                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (performanceMode == modeIndex) Color(0xFFFFA04D) else Color.White)) {
+                                                        Text(name, fontSize = 7.sp, maxLines = 1)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (performanceMode == 3 || performanceMode == 5 || performanceMode == 0) {
+                                        Text("SPLIT NOTE: ${noteName(splitPoint)}", color = Color.White, fontSize = 8.sp)
+                                        Slider(value = splitPoint.toFloat(), onValueChange = { splitPoint = it.roundToInt() }, valueRange = 24f..96f,
+                                            onValueChangeFinished = { InstrumentLayerSettings.setPerformanceMode(this@MainActivity, 0, performanceMode, splitPoint) })
+                                    }
                                 }
                             }
                         }
