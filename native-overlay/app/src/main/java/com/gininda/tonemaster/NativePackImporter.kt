@@ -83,10 +83,18 @@ object NativePackImporter {
             }
             selected.forEach { mapping ->
                 val file = safeChild(packDir, mapping.relativePath) ?: return@forEach
-                if (file.isFile && isWaveFile(file) &&
-                    NativeEngine.loadSampleLayerForSlot(mapping.instrumentSlot, mapping.midiNote, file.absolutePath, mapping.layerIndex, mapping.velocityMin, mapping.velocityMax)) {
+                var loadFile = file
+                var temporary: File? = null
+                if (file.extension.equals("tmenc", true)) {
+                    temporary = NativeSecureStorage.temporaryPlaintext(context, file)
+                    if (!NativeSecureStorage.decryptToFile(file, temporary)) { temporary.delete(); return@forEach }
+                    loadFile = temporary
+                }
+                if (loadFile.isFile && isWaveFile(loadFile) &&
+                    NativeEngine.loadSampleLayerForSlot(mapping.instrumentSlot, mapping.midiNote, loadFile.absolutePath, mapping.layerIndex, mapping.velocityMin, mapping.velocityMax)) {
                     loaded++
                 }
+                temporary?.delete()
             }
         }
         return loaded
@@ -244,11 +252,24 @@ object NativePackImporter {
 
             var loaded = 0
             var failedLoads = 0
-            mappingsToInstall.forEach { mapping ->
+            val storedMappings = mappingsToInstall.map { mapping ->
                 val file = safeChild(finalDir, mapping.relativePath)
-                if (file != null && file.isFile && NativeEngine.loadSampleLayerForSlot(mapping.instrumentSlot, mapping.midiNote, file.absolutePath, mapping.layerIndex, mapping.velocityMin, mapping.velocityMax)) loaded++
-                else failedLoads++
+                if (file != null && file.isFile && NativeEngine.loadSampleLayerForSlot(mapping.instrumentSlot, mapping.midiNote, file.absolutePath, mapping.layerIndex, mapping.velocityMin, mapping.velocityMax)) {
+                    loaded++
+                    val encrypted = File(file.parentFile, file.name + ".tmenc")
+                    if (NativeSecureStorage.encryptFile(file, encrypted) && file.delete()) mapping.copy(relativePath = mapping.relativePath + ".tmenc") else mapping
+                } else {
+                    failedLoads++
+                    mapping
+                }
             }
+            val finalSamples = org.json.JSONArray()
+            storedMappings.forEach { mapping ->
+                finalSamples.put(JSONObject().put("file", mapping.relativePath).put("midiNote", mapping.midiNote)
+                    .put("velocityMin", mapping.velocityMin).put("velocityMax", mapping.velocityMax))
+            }
+            generated.put("samples", finalSamples)
+            manifestFile.writeText(generated.toString(2))
             val totalRejected = rejected + failedLoads
             return Report(
                 loaded,
@@ -280,7 +301,7 @@ object NativePackImporter {
                 else item.optInt("rootNote", -1)
             val velocityMin = item.optInt("velocityMin", 1)
             val velocityMax = item.optInt("velocityMax", 127)
-            if (!path.endsWith(".wav", true) || path !in availableFiles ||
+            if (!(path.endsWith(".wav", true) || path.endsWith(".tmenc", true)) || path !in availableFiles ||
                 note !in 0..127 || velocityMin !in 1..127 ||
                 velocityMax !in velocityMin..127 || !usedPaths.add(path)) return emptyList()
             result += SampleMapping(path, note, velocityMin, velocityMax, instrumentSlot = instrumentSlot)
@@ -303,7 +324,7 @@ object NativePackImporter {
             val file = File(packDir, "manifest.json")
             if (!file.isFile || file.length() > MAX_MANIFEST_BYTES) return emptyList()
             parseManifest(file.readBytes(), packDir.walkTopDown()
-                .filter { it.isFile && it.extension.equals("wav", true) }
+                .filter { it.isFile && (it.extension.equals("wav", true) || it.extension.equals("tmenc", true)) }
                 .map { it.relativeTo(packDir).invariantSeparatorsPath }
                 .toSet())
         } catch (_: Exception) { emptyList() }
