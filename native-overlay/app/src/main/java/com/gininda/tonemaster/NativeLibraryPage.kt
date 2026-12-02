@@ -16,11 +16,11 @@ import androidx.compose.ui.unit.sp
 fun NativeLibraryPage(context: Context, onStatus: (String) -> Unit) {
     var packs by remember { mutableStateOf(NativePackImporter.installedPacks(context)) }
     var beatFolders by remember { mutableStateOf(NativeBeatImporter.installedFolders(context)) }
-    Column(Modifier.fillMaxSize().background(Color(0xFF080D18)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF070A10)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("SAMPLE LIBRARY", color = Color.White, fontSize = 17.sp)
-                Text("INSTALLED OFFLINE INSTRUMENT PACKS", color = Color(0xFFFFA04D), fontSize = 9.sp)
+                Text("INSTALLED OFFLINE INSTRUMENT PACKS", color = Color(0xFF59C9FF), fontSize = 9.sp)
             }
             OutlinedButton(onClick = { packs = NativePackImporter.installedPacks(context); beatFolders = NativeBeatImporter.installedFolders(context) }) { Text("REFRESH") }
         }
@@ -29,7 +29,7 @@ fun NativeLibraryPage(context: Context, onStatus: (String) -> Unit) {
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(packs, key = { it.id }) { pack ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151F30))) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF121D2B))) {
                         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text(pack.name, color = Color.White, fontSize = 12.sp)
@@ -51,7 +51,7 @@ fun NativeLibraryPage(context: Context, onStatus: (String) -> Unit) {
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(beatFolders, key = { it.id }) { folder ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151F30))) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF121D2B))) {
                         Row(Modifier.fillMaxWidth().padding(9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text(folder.id, color = Color.White, fontSize = 11.sp)
