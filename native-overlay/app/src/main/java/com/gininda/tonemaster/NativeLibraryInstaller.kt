@@ -41,7 +41,10 @@ object NativeLibraryInstaller {
             val packs = catalogue.optJSONArray("packs") ?: return Result(false, "The sound catalogue is unavailable.")
             val owned = (0 until packs.length()).mapNotNull { packs.optJSONObject(it) }
                 .filter { it.optBoolean("owned") }
-            if (owned.isEmpty()) return Result(false, "No sound or beat packs are assigned to this account yet. Contact Gininda Music.")
+            if (owned.isEmpty()) {
+                staging.deleteRecursively()
+                return Result(false, "No sound or beat packs are assigned to this account yet. Contact Gininda Music.")
+            }
             var done = 0
             owned.forEach { pack ->
                 val id = pack.optString("id")
