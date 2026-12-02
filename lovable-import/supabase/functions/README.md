@@ -11,12 +11,18 @@ These functions are starter implementation files for the Lovable/Supabase projec
 - create-pack-download
 - check-app-update
 - create-support-ticket
+- customer-support-reply
 - support-reply
+- customer-account
+- customer-receipts
+- update-profile
+- manage-devices
 - publish-announcement
 - admin-licence-action
 - admin-pack-entitlement
 - admin-publish-pack
-- admin-dashboard\n- admin-publish-release
+- admin-publish-release
+- admin-dashboard
 
 Shared helpers are in _shared/. Supabase JWT verification is configured in config.toml. The PayPal webhook has verify_jwt=false only because PayPal cannot send a Supabase user token; the function verifies PayPal's webhook signature itself.
 
