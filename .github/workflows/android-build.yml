@@ -105,16 +105,34 @@ jobs:
           path: _project/ToneMaster-V3/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Upload offline release-variant APK
+      - name: Upload production-signed release APK
+        if: env.TM_RELEASE_SIGNING == 'production'
         uses: actions/upload-artifact@v4
         with:
-          name: ToneMaster-offline-release-apk
+          name: ToneMaster-production-release-apk
           path: _project/ToneMaster-V3/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-      - name: Upload Android App Bundle
+      - name: Upload debug-signed release APK for testing only
+        if: env.TM_RELEASE_SIGNING != 'production'
         uses: actions/upload-artifact@v4
         with:
-          name: ToneMaster-release-aab
+          name: ToneMaster-debug-signed-test-apk
+          path: _project/ToneMaster-V3/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload production-signed Android App Bundle
+        if: env.TM_RELEASE_SIGNING == 'production'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ToneMaster-production-release-aab
+          path: _project/ToneMaster-V3/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
+      - name: Upload debug-signed Android App Bundle for testing only
+        if: env.TM_RELEASE_SIGNING != 'production'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ToneMaster-debug-signed-test-aab
           path: _project/ToneMaster-V3/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
