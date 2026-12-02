@@ -17,6 +17,8 @@ android {
         targetSdk = 35
         versionCode = 300
         versionName = "3.0.0-offline"
+        buildConfigField("String", "TM_SUPABASE_URL", "\"https://xgxkdyaorhgrisrawxhu.supabase.co\"")
+        buildConfigField("String", "TM_SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_PD4roiPYCa0MPHaLCU3dOQ_YN8E5bo1\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild {
             cmake {
@@ -36,6 +38,7 @@ android {
     buildFeatures {
         compose = true
         prefab = true
+        buildConfig = true
     }
 
     signingConfigs {
