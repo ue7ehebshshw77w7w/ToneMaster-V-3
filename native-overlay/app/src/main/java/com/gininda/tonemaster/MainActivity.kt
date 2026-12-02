@@ -7,31 +7,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,10 +27,11 @@ import com.gininda.tonemaster.midi.AndroidMidiInput
 import com.gininda.tonemaster.ui.theme.TM
 import com.gininda.tonemaster.ui.theme.ToneMasterTheme
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
-    private val statusState = mutableStateOf("Preparing native audio engine…")
+    private val statusState = mutableStateOf("Preparing audio engine…")
     private var midiInput: AndroidMidiInput? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,125 +40,159 @@ class MainActivity : ComponentActivity() {
             ToneMasterTheme {
                 var status by remember { statusState }
                 var activeSlots by remember { mutableStateOf(InstrumentLayerSettings.getActiveSlots(this)) }
-                val gains = remember {
-                    mutableStateListOf<Float>().apply {
-                        repeat(4) { add(InstrumentLayerSettings.getSlotGain(this@MainActivity, it)) }
+                val gains = remember { mutableStateListOf<Float>().apply {
+                    repeat(4) { add(InstrumentLayerSettings.getSlotGain(this@MainActivity, it)) }
+                } }
+                var importingSlot by remember { mutableIntStateOf(0) }
+                var page by remember { mutableStateOf("KEYBOARD") }
+                var octave by remember { mutableIntStateOf(3) }
+                var sustain by remember { mutableStateOf(false) }
+                var modulation by remember { mutableFloatStateOf(0f) }
+                var pitchBend by remember { mutableFloatStateOf(0f) }
+                var master by remember { mutableFloatStateOf(0.85f) }
+
+                val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+                    if (uri != null) {
+                        val chosen = importingSlot
+                        status = "Installing samples into ${slotName(chosen)}…"
+                        ioExecutor.execute {
+                            val report = NativePackImporter.import(this@MainActivity, uri, "Instrument", chosen)
+                            runOnUiThread { status = report.message }
+                        }
                     }
                 }
-                var importingSlot by remember { mutableStateOf(0) }
 
-                val importLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.OpenDocument()
-                ) { uri: Uri? ->
-                    if (uri != null) {
-                        val chosenSlot = importingSlot
-                        status = "Importing pack into Slot ${chosenSlot + 1}…"
-                        ioExecutor.execute {
-                            val report = NativePackImporter.import(
-                                context = this@MainActivity,
-                                uri = uri,
-                                displayName = "Instrument",
-                                targetSlot = chosenSlot
-                            )
-                            runOnUiThread {
-                                status = report.message
+                Column(Modifier.fillMaxSize().background(Color(0xFF080D18)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("TONEMASTER", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                            Text("V3  •  OFFLINE MUSIC WORKSTATION", color = Color(0xFFFF9A45), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Surface(color = Color(0xFF102B35), shape = RoundedCornerShape(30.dp)) {
+                            Text(status, color = Color(0xFF8DE8D1), fontSize = 9.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), maxLines = 2)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        listOf("KEYBOARD", "MIXER", "CONTROL").forEach { item ->
+                            Button(onClick = { page = item }, shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = if (page == item) Color(0xFF176B9B) else Color(0xFF182337)),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                                Text(item, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxSize().background(TM.Bg).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text("TONE", color = TM.Text, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("MASTER  /  INSTRUMENT LAYERS", color = TM.Orange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Text(status, color = TM.Muted, fontSize = 11.sp, maxLines = 2, modifier = Modifier.weight(1f).padding(start = 18.dp))
+                        Spacer(Modifier.weight(1f))
+                        Text("MIDI • USB", color = Color(0xFF8DE8D1), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterVertically))
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        repeat(4) { slot ->
-                            Card(
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                                shape = RoundedCornerShape(20.dp),
-                                colors = CardDefaults.cardColors(containerColor = TM.Card)
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxSize().padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                                ) {
-                                    Text("SLOT 0${slot + 1}", color = TM.Orange, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        when (slot) {
-                                            0 -> "MAIN"
-                                            1 -> "BASS"
-                                            2 -> "LEAD"
-                                            else -> "LAYER 4"
-                                        },
-                                        color = TM.Text,
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
+                    when (page) {
+                        "KEYBOARD" -> {
+                            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(
-                                            checked = slot in activeSlots,
-                                            onCheckedChange = { checked ->
-                                                val next = if (checked) activeSlots + slot else activeSlots - slot
-                                                if (next.isEmpty()) {
-                                                    status = "Keep at least one keyboard layer active"
-                                                } else if (InstrumentLayerSettings.setKeyboardSlots(this@MainActivity, *next.sorted().toIntArray())) {
-                                                    activeSlots = next
-                                                    status = "Keyboard layers updated"
+                                        Text("PERFORMANCE KEYBOARD", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                        OutlinedButton(onClick = { octave = (octave - 1).coerceAtLeast(0) }, contentPadding = PaddingValues(8.dp)) { Text("− OCT", fontSize = 9.sp) }
+                                        Text(" C${octave + 1}", color = Color(0xFFFFA04D), fontSize = 11.sp)
+                                        OutlinedButton(onClick = { octave = (octave + 1).coerceAtMost(7) }, contentPadding = PaddingValues(8.dp)) { Text("+ OCT", fontSize = 9.sp) }
+                                    }
+                                    Row(Modifier.fillMaxWidth().weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        repeat(24) { index ->
+                                            val note = (octave * 12 + index).coerceIn(0, 127)
+                                            val black = index % 12 in listOf(1, 3, 6, 8, 10)
+                                            Surface(
+                                                modifier = Modifier.width(43.dp).fillMaxHeight().pointerInput(note) {
+                                                    detectTapGestures(onPress = {
+                                                        NativeEngine.noteOn(note, 105)
+                                                        tryAwaitRelease()
+                                                        NativeEngine.noteOff(note)
+                                                    })
+                                                },
+                                                color = if (black) Color(0xFF26364D) else Color(0xFFE8EDF5),
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, if (black) Color(0xFF405675) else Color(0xFFB6C3D3))
+                                            ) {
+                                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                                                    Text(if (index % 12 == 0) "C${note / 12 - 1}" else noteName(note), color = if (black) Color.White else Color(0xFF26364D), fontSize = 9.sp, modifier = Modifier.padding(bottom = 8.dp))
                                                 }
                                             }
-                                        )
-                                        Text("PLAY", color = if (slot in activeSlots) TM.Blue else TM.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    Text("VOLUME", color = TM.Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                    Slider(
-                                        value = gains[slot],
-                                        onValueChange = { value ->
-                                            gains[slot] = value
-                                            NativeEngine.setInstrumentGain(slot, value)
-                                        },
-                                        onValueChangeFinished = {
-                                            InstrumentLayerSettings.setSlotGain(this@MainActivity, slot, gains[slot])
                                         }
-                                    )
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    Button(
-                                        onClick = {
-                                            importingSlot = slot
-                                            importLauncher.launch(arrayOf("*/*"))
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(13.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = TM.Blue, contentColor = Color.White)
-                                    ) {
-                                        Text("IMPORT PACK", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Button(onClick = {
+                                            sustain = !sustain
+                                            NativeEngine.setSustain(sustain)
+                                        }, colors = ButtonDefaults.buttonColors(containerColor = if (sustain) Color(0xFFB66A25) else Color(0xFF26364D))) {
+                                            Text(if (sustain) "SUSTAIN ON" else "SUSTAIN", fontSize = 10.sp)
+                                        }
+                                        Text("Touch and hold keys to play", color = Color(0xFF8796AC), fontSize = 10.sp, modifier = Modifier.padding(start = 12.dp))
+                                    }
+                                }
+                                Column(Modifier.width(190.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text("ACTIVE LAYERS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    repeat(4) { slot ->
+                                        Surface(color = Color(0xFF151F30), shape = RoundedCornerShape(12.dp)) {
+                                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Checkbox(checked = slot in activeSlots, onCheckedChange = { checked ->
+                                                    val next = if (checked) activeSlots + slot else activeSlots - slot
+                                                    if (next.isNotEmpty() && InstrumentLayerSettings.setKeyboardSlots(this@MainActivity, *next.sorted().toIntArray())) activeSlots = next
+                                                }, modifier = Modifier.size(32.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(slotName(slot), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    Text(if (slot in activeSlots) "ENABLED" else "MUTED", color = Color(0xFF8C9CB2), fontSize = 8.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Text("Need more controls?", color = Color(0xFFFFA04D), fontSize = 9.sp)
+                                    Text("Open Mixer and Control tabs", color = Color(0xFF8796AC), fontSize = 9.sp)
                                 }
                             }
                         }
+                        "MIXER" -> {
+                            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("INSTRUMENT MIXER", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                repeat(4) { slot ->
+                                    Surface(color = Color(0xFF151F30), shape = RoundedCornerShape(15.dp)) {
+                                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.width(100.dp)) {
+                                                Text(slotName(slot), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                Text("SLOT 0${slot + 1}", color = Color(0xFFFFA04D), fontSize = 9.sp)
+                                            }
+                                            Checkbox(checked = slot in activeSlots, onCheckedChange = { checked ->
+                                                val next = if (checked) activeSlots + slot else activeSlots - slot
+                                                if (next.isNotEmpty() && InstrumentLayerSettings.setKeyboardSlots(this@MainActivity, *next.sorted().toIntArray())) activeSlots = next
+                                            })
+                                            Slider(value = gains[slot], onValueChange = { value ->
+                                                gains[slot] = value
+                                                NativeEngine.setInstrumentGain(slot, value)
+                                            }, onValueChangeFinished = { InstrumentLayerSettings.setSlotGain(this@MainActivity, slot, gains[slot]) }, modifier = Modifier.weight(1f))
+                                            Text("${(gains[slot] * 100).roundToInt()}%", color = Color.White, fontSize = 10.sp)
+                                            Button(onClick = { importingSlot = slot; importLauncher.launch(arrayOf("*/*")) },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)) { Text("LOAD WAV / ZIP", fontSize = 8.sp) }
+                                        }
+                                    }
+                                }
+                                Text("Sample packs stay stored offline on this device after import.", color = Color(0xFF8796AC), fontSize = 10.sp)
+                            }
+                        }
+                        else -> {
+                            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("PERFORMANCE CONTROLS", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Surface(color = Color(0xFF151F30), shape = RoundedCornerShape(16.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("MASTER VOLUME  ${(master * 100).roundToInt()}%", color = Color.White, fontSize = 11.sp)
+                                        Slider(value = master, onValueChange = { master = it; NativeEngine.setModulation(0f, 0f, it) })
+                                        Text("MOD WHEEL  ${(modulation * 100).roundToInt()}%", color = Color.White, fontSize = 11.sp)
+                                        Slider(value = modulation, onValueChange = { modulation = it; NativeEngine.setPerformanceControls(pitchBend, it) })
+                                        Text("PITCH BEND  ${pitchBend.roundToInt()} semitones", color = Color.White, fontSize = 11.sp)
+                                        Slider(value = pitchBend, onValueChange = { pitchBend = it; NativeEngine.setPerformanceControls(it, modulation) }, valueRange = -12f..12f)
+                                        Button(onClick = { pitchBend = 0f; modulation = 0f; NativeEngine.setPerformanceControls(0f, 0f) }) { Text("RESET PERFORMANCE CONTROLS") }
+                                    }
+                                }
+                                Text("USB MIDI input is started automatically when the audio engine is ready.", color = Color(0xFF8796AC), fontSize = 10.sp)
+                            }
+                        }
                     }
-
-                    Text(
-                        "Enable multiple slots to stack instruments. Import a WAV or ZIP sample pack into each slot. Your layer and volume settings are saved on this device.",
-                        color = TM.Muted,
-                        fontSize = 10.sp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Text("GININDA MUSIC  •  TONE ENGINE READY FOR OFFLINE PERFORMANCE", color = Color(0xFF65758D), fontSize = 8.sp)
                 }
             }
         }
@@ -182,16 +203,9 @@ class MainActivity : ComponentActivity() {
             val loaded = if (started) NativePackImporter.loadInstalled(this) else 0
             InstrumentLayerSettings.restore(this)
             runOnUiThread {
-                if (started) {
-                    midiInput = AndroidMidiInput(this).also { it.start() }
-                }
-                val engineStatus = if (started) "AUDIO READY · MIDI SCANNING" else "NATIVE AUDIO UNAVAILABLE"
-                val packStatus = when {
-                    bundledE500Ready && loaded > 0 -> " · E500 READY · $loaded samples loaded"
-                    !bundledE500Ready -> " · E500 pack missing from APK"
-                    else -> " · Import an instrument pack"
-                }
-                statusState.value = engineStatus + packStatus
+                if (started) midiInput = AndroidMidiInput(this).also { it.start() }
+                statusState.value = if (!started) "AUDIO ENGINE UNAVAILABLE" else
+                    if (bundledE500Ready && loaded > 0) "AUDIO READY • E500 • $loaded SAMPLES" else "AUDIO READY • $loaded SAMPLES"
             }
         }
     }
@@ -202,4 +216,7 @@ class MainActivity : ComponentActivity() {
         ioExecutor.shutdown()
         super.onDestroy()
     }
+
+    private fun slotName(slot: Int) = when (slot) { 0 -> "MAIN"; 1 -> "BASS"; 2 -> "LEAD"; else -> "LAYER 4" }
+    private fun noteName(note: Int): String = listOf("C","C#","D","D#","E","F","F#","G","G#","A","A#","B")[note % 12]
 }
