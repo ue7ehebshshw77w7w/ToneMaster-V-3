@@ -16,9 +16,8 @@ export function preflight(request: Request): Response | null {
   return request.method === "OPTIONS" ? new Response("ok", { headers: corsHeaders }) : null;
 }
 
-export function safeError(error: unknown, code = "REQUEST_FAILED", status = 400): Response {
-  // Never return stack traces, provider payloads, tokens, or secret values.
-  const message = error instanceof Error ? error.message : "The request could not be completed.";
+export function safeError(_error: unknown, code = "REQUEST_FAILED", status = 400, message = "The request could not be completed."): Response {
+  // Never reflect exception text: provider and SDK errors can contain sensitive details.
   return respond({ error: { code, message } }, status);
 }
 
