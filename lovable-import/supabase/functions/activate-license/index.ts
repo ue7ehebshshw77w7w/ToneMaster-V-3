@@ -60,6 +60,9 @@ Deno.serve(async (request) => {
     const { data: existingLicense, error: licenseLookupError } = await adminDb.from("tm_licenses")
       .select("id,status,device_id").eq("payment_id", paymentId).maybeSingle();
     if (licenseLookupError) return safeError(licenseLookupError, "LICENSE_LOOKUP_FAILED", 500, "Licence status could not be checked.");
+    if (existingLicense?.status === "revoked" || existingLicense?.status === "expired") {
+      return safeError(null, "LICENSE_NOT_REACTIVATABLE", 403, "This licence is no longer active. Contact support.");
+    }
     if (existingLicense?.status === "active" && existingLicense.device_id) {
       const { data: boundDevice } = await adminDb.from("tm_devices")
         .select("device_code").eq("id", existingLicense.device_id).maybeSingle();
@@ -80,7 +83,9 @@ Deno.serve(async (request) => {
       if (createDeviceError || !createdDevice) return safeError(createDeviceError, "DEVICE_REGISTER_FAILED", 500, "Device registration failed. Please try again.");
       device = createdDevice;
     } else {
-      await adminDb.from("tm_devices").update({ app_version: appVersion, last_seen_at: new Date().toISOString() }).eq("id", device.id);
+      const { error: deviceUpdateError } = await adminDb.from("tm_devices")
+        .update({ app_version: appVersion, last_seen_at: new Date().toISOString() }).eq("id", device.id);
+      if (deviceUpdateError) return safeError(deviceUpdateError, "DEVICE_UPDATE_FAILED", 500, "Device information could not be updated.");
     }
 
     const { data: activeOnDevice, error: activeError } = await adminDb.from("tm_licenses")
