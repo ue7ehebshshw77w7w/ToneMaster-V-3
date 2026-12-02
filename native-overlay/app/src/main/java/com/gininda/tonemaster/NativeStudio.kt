@@ -143,7 +143,10 @@ object NativeProjectStore {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val library = try { JSONObject(prefs.getString(LIBRARY, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
         library.remove(name)
-        prefs.edit().putString(LIBRARY, library.toString()).apply()
+        val active = decode(prefs.getString(ACTIVE, null))
+        val editor = prefs.edit().putString(LIBRARY, library.toString())
+        if (active.name == name) editor.remove(ACTIVE)
+        editor.apply()
     }
 }
 /** Schedules note and pad events against a monotonic clock; tempo changes never alter sample pitch. */
@@ -279,7 +282,7 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
             }) { Text("SAVE") }
             OutlinedButton(onClick = { exportLauncher.launch((projectName.ifBlank { "ToneMaster-project" }) + ".json") }) { Text("EXPORT") }
             OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }) { Text("IMPORT") }
-            Button(enabled = !playing || recording, onClick = {
+            Button(enabled = recording || (!playing && track != null && !track.isBeat), onClick = {
                 if (!recording) { NativeMidiRecorder.start(project.bpm); recording = true; onStatus("RECORDING MIDI PERFORMANCE") }
                 else {
                     val events = NativeMidiRecorder.finish(project.quant); recording = false
