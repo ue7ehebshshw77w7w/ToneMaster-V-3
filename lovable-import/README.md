@@ -40,4 +40,4 @@ This folder prepares the database-backed ToneMaster V3 services for the Lovable 
 Supabase URL and anon key may be used by a client after configuration. Service-role and payment/signing secrets must never enter Android or browser bundles.
 
 ## Release warning
-The current Android workflow signs the release variant with the Android debug signing key. That is suitable only for controlled sideload testing, not a public production release or Play Store publishing. Before release, configure a private upload/release keystore in CI secrets, preserve it securely for all future updates, and test upgrade installation from the previous signed build.
+The current Android workflow signs the release variant with the Android debug signing key. That is suitable only for controlled sideload testing, not a public production release or Play Store publishing. The workflow now supports owner-controlled production signing through GitHub Actions secrets. Follow the root RELEASE_SIGNING.md guide, preserve the same keystore securely for all future updates, and test upgrade installation from the previous signed build.
