@@ -111,3 +111,11 @@ Cloud authentication, catalogue, purchases and downloads are optional online cap
 - Browser uploads must use the authenticated admin Supabase session and the private bucket's admin-only storage policy. Calculate SHA-256 before finalization. Android verifies the hash after downloading.
 
 - POST /admin-pack-entitlement: admin-only; grant or revoke a customer's access to a pack with a required reason and audit record.
+
+### POST /sync-device
+Request:
+{
+  "deviceId": "TM-XXXX-XXXX-XXXX-XXXX",
+  "appVersion": "3.0.0"
+}
+Response includes registration state, current server-side licence status, expiry and server check time. A revoked or expired status must be synchronised into the app when online; offline clients cannot know about a new server-side revocation until they reconnect.
