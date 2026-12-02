@@ -11,6 +11,17 @@ import java.util.zip.ZipInputStream
 object E500SampleInstaller {
     private val markerPattern = Regex("Marker\\s*#(\\d+)", RegexOption.IGNORE_CASE)
 
+    fun loadInstalled(context: Context): Int {
+        val sampleDir = File(context.filesDir, "instruments/e500_fretless")
+        val files = sampleDir.listFiles { file -> file.isFile && file.name.startsWith("note_") && file.name.endsWith(".wav") } ?: return 0
+        var loaded = 0
+        for (file in files) {
+            val midiNote = file.name.removePrefix("note_").removeSuffix(".wav").toIntOrNull() ?: continue
+            if (NativeEngine.loadSample(midiNote, file.absolutePath)) loaded++
+        }
+        return loaded
+    }
+
     fun install(context: Context, uri: Uri): Int {
         var loaded = 0
         val sampleDir = File(context.filesDir, "instruments/e500_fretless")
