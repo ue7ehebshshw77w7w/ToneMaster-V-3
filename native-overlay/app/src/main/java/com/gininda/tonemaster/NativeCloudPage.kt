@@ -60,7 +60,7 @@ internal object TmSession {
  fun clear(ctx:Context){ctx.getSharedPreferences(PREF,0).edit().clear().apply()}
 }
 
-private data class TmHttp(val ok:Boolean,val status:Int,val json:JSONObject,val error:String)
+internal data class TmHttp(val ok:Boolean,val status:Int,val json:JSONObject,val error:String)
 internal object TmApi {
  fun call(path:String,method:String="GET",body:JSONObject?=null,token:String?=null):TmHttp {
   var conn:HttpURLConnection?=null
@@ -120,9 +120,9 @@ fun NativeCloudPage(context:Context,executor:ExecutorService,onStatus:(String)->
   busy=true;message="Connecting securely…"
   executor.execute{val result=action();handler.post{busy=false;if(result.ok)success(result)else message=result.error}}
  }
- Column(Modifier.fillMaxSize().background(Color(0xFF080D18)).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+ Column(Modifier.fillMaxSize().background(Color(0xFF070A10)).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   Text("TONEMASTER ACCOUNT",color=Color.White,fontSize=18.sp)
-  Text("AUTOMATIC PURCHASE UNLOCK",color=Color(0xFFFFA04D),fontSize=10.sp)
+  Text("AUTOMATIC PURCHASE UNLOCK",color=Color(0xFF59C9FF),fontSize=10.sp)
   Text(message,color=Color(0xFFB8C5D8),fontSize=11.sp)
   if(session==null){
    OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true,modifier=Modifier.fillMaxWidth())
@@ -157,7 +157,7 @@ fun NativeCloudPage(context:Context,executor:ExecutorService,onStatus:(String)->
    AccountDeviceManager(context, executor, session?.optString("access_token").orEmpty())
   }
   Text(if(licence.active)"APP STATUS: UNLOCKED" else "APP STATUS: NOT YET UNLOCKED",color=if(licence.active)Color(0xFF65D6A5) else Color(0xFFFFC17D),fontSize=12.sp)
-  Text("New PayPal purchases unlock automatically after payment confirmation. Previously purchased devices unlock after the owner verifies the Device ID. No customer licence key entry is needed.",color=Color(0xFF8796AC),fontSize=10.sp)
+  Text("New PayPal purchases unlock automatically after payment confirmation. Previously purchased devices unlock after the owner verifies the Device ID. No customer licence key entry is needed.",color=Color(0xFF8EA3BA),fontSize=10.sp)
   if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  }
 }
@@ -195,8 +195,8 @@ private fun AccountDeviceManager(context: Context, executor: ExecutorService, to
    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
     Column(Modifier.weight(1f)) {
      Text(label, color = Color.White, fontSize = 11.sp)
-     Text(device.optString("platform") + " • " + device.optString("device_code"), color = Color(0xFF8796AC), fontSize = 9.sp)
-     Text(if (revoked) "DEACTIVATED" else "ACTIVE", color = if (revoked) Color(0xFFFFA04D) else Color(0xFF65D6A5), fontSize = 9.sp)
+     Text(device.optString("platform") + " • " + device.optString("device_code"), color = Color(0xFF8EA3BA), fontSize = 9.sp)
+     Text(if (revoked) "DEACTIVATED" else "ACTIVE", color = if (revoked) Color(0xFF59C9FF) else Color(0xFF65D6A5), fontSize = 9.sp)
     }
     if (!revoked && device.optString("id").isNotBlank()) {
      TextButton(enabled = !loading, onClick = {
@@ -211,7 +211,7 @@ private fun AccountDeviceManager(context: Context, executor: ExecutorService, to
         if (result.ok) refresh()
        }
       }
-     }) { Text("REMOVE", color = Color(0xFFFFA04D), fontSize = 10.sp) }
+     }) { Text("REMOVE", color = Color(0xFF59C9FF), fontSize = 10.sp) }
     }
    }
    Divider(color = Color(0xFF253247))

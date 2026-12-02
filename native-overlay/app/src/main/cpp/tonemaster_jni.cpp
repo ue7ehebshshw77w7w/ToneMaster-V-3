@@ -10,6 +10,8 @@
 #include <fstream>
 #include <cstdint>
 #include <cstring>
+#include <thread>
+#include <chrono>
 
 namespace {
 constexpr int kVoiceCount = 32;
@@ -26,6 +28,8 @@ std::array<std::atomic<float>, kInstrumentSlotCount> gInstrumentGain{1.0f, 1.0f,
 std::array<std::atomic<float>, 16> gChannelGain{1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
 std::array<std::atomic<const Sample*>, 20> gPadLookup{};
 std::atomic<const Sample*> gLoopLookup{nullptr};
+std::atomic<uint64_t> gLoopStopRequested{0};
+std::atomic<uint64_t> gLoopStopAcknowledged{0};
 std::mutex gSampleMutex;
 std::vector<std::unique_ptr<Sample>> gOwnedSamples;
 constexpr size_t kMaxSingleSampleBytes = 64u * 1024u * 1024u;
@@ -147,7 +151,7 @@ struct Voice {
     float envelope = 0.0f;
 };
 enum class CommandType : int { NoteOn = 1, NoteOff = 2, PadTrigger = 3, LoopStart = 4, LoopStop = 5, Sustain = 6, PadTriggerQuantized = 7 };
-struct AudioCommand { CommandType type; int midi; int velocity; int channel = 0; };
+struct AudioCommand { CommandType type; int midi; int velocity; int channel = 0; uint64_t token = 0; };
 class CommandQueue {
     static constexpr size_t kCapacity = 1024;
     struct Slot { std::atomic<size_t> sequence{0}; AudioCommand command{}; };
@@ -311,7 +315,14 @@ public:
                 scheduledPadActive[command.midi] = true;
             }
             else if (command.type == CommandType::LoopStart) { loopSample = gLoopLookup.load(std::memory_order_acquire); loopPosition = 0.0; loopPlaying = loopSample != nullptr; }
-            else if (command.type == CommandType::LoopStop) { loopPlaying = false; loopPosition = 0.0; }
+            else if (command.type == CommandType::LoopStop) {
+                loopPlaying = false;
+                loopPosition = 0.0;
+                loopSample = nullptr;
+                if (command.token > 0) {
+                    gLoopStopAcknowledged.store(command.token, std::memory_order_release);
+                }
+            }
         }
         if (emergencyAllNotesOff.exchange(false, std::memory_order_acq_rel)) {
             for (auto& voice : voices) { voice.gate = false; voice.keyDown = false; }
@@ -413,7 +424,9 @@ public:
     }
     void triggerPad(int pad) { if (pad >= 0 && pad < 20) commands.push({CommandType::PadTrigger, pad, 127}); }
     void triggerPadQuantized(int pad, int bpm) { if (pad >= 0 && pad < 20 && bpm >= 40 && bpm <= 240) commands.push({CommandType::PadTriggerQuantized, pad, bpm}); }
-    void setLoopPlaying(bool playing) { commands.push({playing ? CommandType::LoopStart : CommandType::LoopStop, 0, 0}); }
+    bool setLoopPlaying(bool playing, uint64_t token = 0) {
+        return commands.push({playing ? CommandType::LoopStart : CommandType::LoopStop, 0, 0, 0, token});
+    }
 };
 
 const Sample* retainSample(std::unique_ptr<Sample> sample) {
@@ -500,8 +513,48 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
     auto sample = readWavSample(chars);
     env->ReleaseStringUTFChars(path, chars);
     if (!sample) return JNI_FALSE;
-    const Sample* raw = retainSample(std::move(sample));
-    if (!raw) return JNI_FALSE;
+
+    const size_t newBytes = sample->data.size() * sizeof(float);
+    if (newBytes == 0 || newBytes > kMaxSingleSampleBytes || !startEngine()) return JNI_FALSE;
+
+    std::shared_ptr<ToneCallback> target;
+    {
+        std::lock_guard<std::mutex> lock(streamMutex);
+        target = callback;
+    }
+    if (!target) return JNI_FALSE;
+
+    // The audio callback must stop reading the old buffer before its memory is released.
+    const uint64_t ticket = gLoopStopRequested.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (!target->setLoopPlaying(false, ticket)) return JNI_FALSE;
+    bool acknowledged = false;
+    for (int attempt = 0; attempt < 500; ++attempt) {
+        if (gLoopStopAcknowledged.load(std::memory_order_acquire) >= ticket) {
+            acknowledged = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    if (!acknowledged) return JNI_FALSE;
+
+    const Sample* previous = gLoopLookup.exchange(nullptr, std::memory_order_acq_rel);
+    std::lock_guard<std::mutex> lock(gSampleMutex);
+    size_t previousBytes = 0;
+    auto previousIt = previous ? std::find_if(gOwnedSamples.begin(), gOwnedSamples.end(),
+        [previous](const std::unique_ptr<Sample>& owned) { return owned.get() == previous; })
+        : gOwnedSamples.end();
+    if (previousIt != gOwnedSamples.end()) previousBytes = (*previousIt)->data.size() * sizeof(float);
+    const size_t retainedWithoutPrevious = gRetainedSampleBytes >= previousBytes
+        ? gRetainedSampleBytes - previousBytes : 0;
+    if (retainedWithoutPrevious > kMaxRetainedSampleBytes - newBytes) {
+        gLoopLookup.store(previous, std::memory_order_release);
+        return JNI_FALSE;
+    }
+    if (previousIt != gOwnedSamples.end()) gOwnedSamples.erase(previousIt);
+    gRetainedSampleBytes = retainedWithoutPrevious;
+    const Sample* raw = sample.get();
+    gOwnedSamples.push_back(std::move(sample));
+    gRetainedSampleBytes += newBytes;
     gLoopLookup.store(raw, std::memory_order_release);
     return JNI_TRUE;
 }

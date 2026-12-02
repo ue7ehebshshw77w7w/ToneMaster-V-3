@@ -257,11 +257,11 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
 
     fun update(next: NativeProject) { project = next; NativeProjectStore.save(context, next) }
     val track = project.tracks.getOrNull(selectedTrack)
-    Column(Modifier.fillMaxSize().background(Color(0xFF080D18)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF070A10)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("NATIVE STUDIO", color = Color.White, fontSize = 16.sp)
-                Text("PROJECT SEQUENCER • OFFLINE", color = Color(0xFFFFA04D), fontSize = 9.sp)
+                Text("PROJECT SEQUENCER • OFFLINE", color = Color(0xFF59C9FF), fontSize = 9.sp)
             }
             Button(onClick = { if (playing) { transport.stop(); playing = false } else { transport.play(); playing = transport.isPlaying() } }) {
                 Text(if (playing) "STOP" else "PLAY")
@@ -344,10 +344,10 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(project.tracks.size) { i ->
                 val t = project.tracks[i]
-                Surface(color = if (i == selectedTrack) Color(0xFF174D5A) else Color(0xFF151F30), shape = RoundedCornerShape(10.dp)) {
+                Surface(color = if (i == selectedTrack) Color(0xFF174D5A) else Color(0xFF121D2B), shape = RoundedCornerShape(10.dp)) {
                     Row(Modifier.fillMaxWidth().clickable { selectedTrack = i }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(t.name, color = Color.White, modifier = Modifier.weight(1f), fontSize = 11.sp)
-                        Text(if (t.isBeat) "PAD ${t.pad + 1}" else "SLOT ${t.slot + 1}", color = Color(0xFFFFA04D), fontSize = 9.sp)
+                        Text(if (t.isBeat) "PAD ${t.pad + 1}" else "SLOT ${t.slot + 1}", color = Color(0xFF59C9FF), fontSize = 9.sp)
                         TextButton(onClick = { update(project.copy(tracks = project.tracks.mapIndexed { ix, old -> if (ix == i) old.copy(muted = !old.muted) else old })) }) { Text(if (t.muted) "MUTED" else "MUTE", fontSize = 8.sp) }
                         TextButton(onClick = { update(project.copy(tracks = project.tracks.mapIndexed { ix, old -> if (ix == i) old.copy(solo = !old.solo) else old })) }) { Text(if (t.solo) "SOLO" else "SOLO", fontSize = 8.sp) }
                         TextButton(onClick = { update(project.copy(tracks = project.tracks.filterIndexed { ix, _ -> ix != i })); selectedTrack = (selectedTrack - 1).coerceAtLeast(0) }) { Text("DEL", fontSize = 8.sp) }
@@ -366,7 +366,7 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
                     }, valueRange = 0f..1.5f, modifier = Modifier.weight(1f))
                 }
             } else {
-                Text("Beat track uses the imported pad level.", color = Color(0xFF8796AC), fontSize = 9.sp)
+                Text("Beat track uses the imported pad level.", color = Color(0xFF8EA3BA), fontSize = 9.sp)
             }
             if (track.isBeat) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -388,15 +388,15 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
                             if (on) events.removeAll { kotlin.math.abs(it.beat - beat) < .001 }
                             else events.add(NativeNoteEvent(beat, .24, 60, 100))
                             update(project.copy(tracks = project.tracks.mapIndexed { i, t -> if (i == selectedTrack) t.copy(events = events.sortedBy { it.beat }) else t }))
-                        }, color = if (on) Color(0xFF176B9B) else Color(0xFF26364D), shape = RoundedCornerShape(6.dp)) {
+                        }, color = if (on) Color(0xFF1179B8) else Color(0xFF1A3047), shape = RoundedCornerShape(6.dp)) {
                             Box(contentAlignment = Alignment.Center) { Text("${step + 1}", color = Color.White, fontSize = 9.sp) }
                         }
                     }
                 }
-                Text("Tap steps to add/remove C4 notes. Track events are stored in beats.", color = Color(0xFF8796AC), fontSize = 9.sp)
+                Text("Tap steps to add/remove C4 notes. Track events are stored in beats.", color = Color(0xFF8EA3BA), fontSize = 9.sp)
             }
         } else {
-            Text("Add an instrument or beat track to start arranging.", color = Color(0xFF8796AC), fontSize = 10.sp)
+            Text("Add an instrument or beat track to start arranging.", color = Color(0xFF8EA3BA), fontSize = 10.sp)
         }
     }
 }

@@ -17,11 +17,11 @@ fun NativeLicencePage(context: Context, onStatus: (String) -> Unit) {
     var code by remember { mutableStateOf("") }
     var state by remember { mutableStateOf(NativeLicenceManager.current(context)) }
     val deviceId = remember { NativeLicenceManager.deviceId(context) }
-    Column(Modifier.fillMaxSize().background(Color(0xFF080D18)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF070A10)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("TONEMASTER LICENCE", color = Color.White, fontSize = 18.sp)
-        Text(if (state.active) "ACTIVATED" else "NOT ACTIVATED", color = if (state.active) Color(0xFF65D6A5) else Color(0xFFFFA04D), fontSize = 12.sp)
+        Text(if (state.active) "ACTIVATED" else "NOT ACTIVATED", color = if (state.active) Color(0xFF65D6A5) else Color(0xFF59C9FF), fontSize = 12.sp)
         Text(state.message, color = Color(0xFFB8C5D8), fontSize = 11.sp)
-        Text("DEVICE ID", color = Color(0xFFFFA04D), fontSize = 10.sp)
+        Text("DEVICE ID", color = Color(0xFF59C9FF), fontSize = 10.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(deviceId, color = Color.White, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = {

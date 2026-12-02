@@ -11,16 +11,33 @@ import java.util.zip.ZipInputStream
 object NativeBeatImporter {
     data class Result(val imported: Int, val rejected: Int, val files: List<File>)
 
-    data class BeatFolder(val id: String, val loopCount: Int, val sizeBytes: Long)
+    data class BeatFolder(val id: String, val loopCount: Int, val sizeBytes: Long, val bpm: Int? = null)
 
     fun installedFolders(context: Context): List<BeatFolder> {
         val root = File(context.filesDir, "beats")
         if (!root.isDirectory) return emptyList()
-        return root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.map { dir ->
-            val wavs = dir.listFiles()?.filter { it.isFile && it.extension.equals("wav", true) }.orEmpty()
-            BeatFolder(dir.name, wavs.size, wavs.sumOf { it.length() })
-        }?.filter { it.loopCount > 0 }?.sortedBy { it.id.lowercase() } ?: emptyList()
+        return root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.mapNotNull { dir ->
+            val loops = dir.listFiles()?.filter { it.isFile && loopNumber(it.name) != null }.orEmpty()
+            if (loops.isEmpty()) null else BeatFolder(
+                dir.name,
+                loops.size,
+                loops.sumOf { it.length() },
+                Regex("(?:_|-)(\\d{2,3})$").find(dir.name)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 40..240 }
+            )
+        }?.sortedBy { it.id.lowercase() } ?: emptyList()
     }
+
+    fun installedLoops(context: Context, bankId: String): List<File> {
+        if (bankId.isBlank() || bankId.contains('/') || bankId.contains('\\') || bankId.startsWith(".")) return emptyList()
+        val root = File(context.filesDir, "beats").canonicalFile
+        val directory = File(root, bankId).canonicalFile
+        if (directory.parentFile != root || !directory.isDirectory) return emptyList()
+        return directory.listFiles()?.filter { it.isFile && loopNumber(it.name) != null }
+            ?.sortedBy { loopNumber(it.name) ?: Int.MAX_VALUE } ?: emptyList()
+    }
+
+    fun loopNumber(fileName: String): Int? = Regex("^(?:loop[_ -]?)?(\\d{1,2})\\.wav$", RegexOption.IGNORE_CASE)
+        .find(fileName)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..15 }
 
     fun deleteFolder(context: Context, folderId: String): Boolean {
         if (folderId.isBlank() || folderId.contains('/') || folderId.contains('\\') || folderId.startsWith(".")) return false
