@@ -151,7 +151,7 @@ object NativeLibraryInstaller {
                 val entry = zip.nextEntry ?: break
                 count++
                 if (count > MAX_ENTRIES) throw IllegalArgumentException("Pack contains too many files")
-                val name = entry.name.replace('\\\\', '/')
+                val name = entry.name.replace('\\', '/')
                 if (name.startsWith('/') || name.contains(':') || name.split('/').any { it == ".." }) {
                     throw IllegalArgumentException("Pack contains an unsafe file path")
                 }
