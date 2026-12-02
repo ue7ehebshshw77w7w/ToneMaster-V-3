@@ -7,10 +7,10 @@ This folder prepares the database-backed ToneMaster V3 services for the Lovable 
 - supabase/migrations/202612020002_storage_and_releases.sql: private storage bucket and APK/AAB release metadata.
 - supabase/migrations/202612020003_api_grants.sql: explicit PostgREST grants for the public/authenticated client roles.
 - supabase/migrations/202612020004_integrity_constraints.sql: enforce one active licence per device, one licence per payment, and open-only customer ticket creation.
-- supabase/migrations/202612020005_activation_rate_limit.sql: private activation-attempt ledger for rate limiting.\n- supabase/migrations/202612020006_customer_account_support.sql: account/support indexes and message constraints.
+- supabase/migrations/202612020005_activation_rate_limit.sql: private activation-attempt ledger for rate limiting.\n- supabase/migrations/202612020006_customer_account_support.sql: account/support indexes and message constraints.\n- supabase/migrations/202612020007_payment_receipts.sql: immutable receipt snapshots generated after verified payment completion.
 - LOVABLE_BUILD_PROMPT.md: full implementation brief for Lovable's customer portal, owner/admin portal, Supabase Edge Functions and Android integration contract.
 - API_CONTRACT.md and LICENSE_FORMAT.md: native API payloads and exact TM1 signing format.
-- supabase/functions/: starter Edge Functions for PayPal order creation/webhooks, device-bound licence activation, catalogue, private downloads, app updates, support tickets, admin support replies, announcements, licence revocation, pack publishing, APK/AAB release publishing and pack entitlement management and device/licence status synchronisation, customer account dashboard, profile editing, device management and customer support replies.
+- supabase/functions/: starter Edge Functions for PayPal order creation/webhooks, device-bound licence activation, catalogue, private downloads, app updates, support tickets, admin support replies, announcements, licence revocation, pack publishing, APK/AAB release publishing and pack entitlement management and device/licence status synchronisation, customer account dashboard, profile editing, device management and customer support replies, payment receipt history.
 - supabase/config.toml: JWT verification settings for those functions.
 
 ## Important production boundaries
