@@ -1,11 +1,8 @@
 package com.gininda.tonemaster
 
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -31,7 +28,6 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.io.File
-import java.io.FileOutputStream
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -76,7 +72,6 @@ class MainActivity : ComponentActivity() {
                 val gains = remember { mutableStateListOf<Float>().apply {
                     repeat(4) { add(InstrumentLayerSettings.getSlotGain(this@MainActivity, it)) }
                 } }
-                var importingSlot by remember { mutableIntStateOf(0) }
                 var page by remember { mutableStateOf(if (NativeLibraryInstaller.isInstalled(this@MainActivity)) "KEYBOARD" else "LIBRARY") }
                 var octave by remember { mutableIntStateOf(3) }
                 var sustain by remember { mutableStateOf(false) }
@@ -100,54 +95,7 @@ class MainActivity : ComponentActivity() {
                 var sequencePlaying by remember { mutableStateOf(false) }
                 var beatQuantize by remember { mutableStateOf(true) }
 
-                val padLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-                    if (uri != null) {
-                        val pad = selectedPad
-                        status = "Loading beat pad ${pad + 1}…"
-                        ioExecutor.execute {
-                            val target = File(File(filesDir, "beats").apply { mkdirs() }, "pad_${(pad + 1).toString().padStart(2, '0')}.wav")
-                            val copied = try {
-                                contentResolver.openInputStream(uri)?.use { input ->
-                                    FileOutputStream(target).use { output -> input.copyTo(output) }
-                                }
-                                NativeEngine.loadPad(pad, target.absolutePath)
-                            } catch (_: Exception) { false }
-                            runOnUiThread {
-                                if (copied) { loadedPads = loadedPads + pad; status = "PAD ${pad + 1} READY" }
-                                else status = "Could not load WAV pad"
-                            }
-                        }
-                    }
-                }
-                val loopLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-                    if (uri != null) {
-                        status = "Loading beat loop…"
-                        ioExecutor.execute {
-                            val target = File(File(filesDir, "beats").apply { mkdirs() }, "main_loop.wav")
-                            val copied = try {
-                                contentResolver.openInputStream(uri)?.use { input ->
-                                    FileOutputStream(target).use { output -> input.copyTo(output) }
-                                }
-                                NativeEngine.loadLoop(target.absolutePath)
-                            } catch (_: Exception) { false }
-                            runOnUiThread {
-                                loopLoaded = copied
-                                status = if (copied) "BEAT LOOP READY" else "Could not load loop WAV"
-                            }
-                        }
-                    }
-                }
 
-                val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-                    if (uri != null) {
-                        val chosen = importingSlot
-                        status = "Installing samples into ${slotName(chosen)}…"
-                        ioExecutor.execute {
-                            val report = NativePackImporter.import(this@MainActivity, uri, "Instrument", chosen)
-                            runOnUiThread { status = report.message }
-                        }
-                    }
-                }
 
                 Column(Modifier.fillMaxSize().background(Color(0xFF080D18)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
