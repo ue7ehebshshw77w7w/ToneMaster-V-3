@@ -23,6 +23,7 @@ std::array<std::atomic<unsigned int>, 16> gChannelInstrumentMask{};
 std::array<std::atomic<int>, 16> gChannelPerformanceMode{};
 std::array<std::atomic<int>, 16> gChannelSplitPoint{};
 std::array<std::atomic<float>, kInstrumentSlotCount> gInstrumentGain{1.0f, 1.0f, 1.0f, 1.0f};
+std::array<std::atomic<float>, 16> gChannelGain{};
 std::array<std::atomic<const Sample*>, 20> gPadLookup{};
 std::atomic<const Sample*> gLoopLookup{nullptr};
 std::mutex gSampleMutex;
@@ -327,7 +328,7 @@ public:
                             if (index + 1 < data.size()) {
                                 const float frac = static_cast<float>(voice.samplePosition - static_cast<double>(index));
                                 const float a = data[index], b = data[index + 1];
-                                mixed += (a + (b - a) * frac) * voice.envelope * gInstrumentGain[voice.instrumentSlot].load(std::memory_order_relaxed);
+                                mixed += (a + (b - a) * frac) * voice.envelope * gInstrumentGain[voice.instrumentSlot].load(std::memory_order_relaxed) * gChannelGain[voice.channel].load(std::memory_order_relaxed);
                                 const double vibratoRatio = std::pow(2.0, (static_cast<double>(lfo * vibrato * 1.0f)) / 12.0);
                                 voice.samplePosition += (static_cast<double>(voice.sample->sampleRate) / sr) * voice.sampleStep * bendRatio * vibratoRatio;
                             } else {
@@ -339,7 +340,7 @@ public:
                     } else {
                         const float hz = voice.frequency * static_cast<float>(bendRatio) * std::pow(2.0f, (lfo * vibrato * 0.5f) / 12.0f);
                         if (hz > 0.0f) {
-                            mixed += std::sin(voice.phase) * voice.envelope * gInstrumentGain[voice.instrumentSlot].load(std::memory_order_relaxed);
+                            mixed += std::sin(voice.phase) * voice.envelope * gInstrumentGain[voice.instrumentSlot].load(std::memory_order_relaxed) * gChannelGain[voice.channel].load(std::memory_order_relaxed);
                             voice.phase += kTwoPi * hz / sr;
                             if (voice.phase >= kTwoPi) voice.phase -= kTwoPi;
                         }
@@ -457,6 +458,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetInstrumentGain(JNIEnv*, jobject, jint slot, jfloat gain) {
     if (slot < 0 || slot >= kInstrumentSlotCount || !std::isfinite(gain)) return;
     gInstrumentGain[slot].store(std::clamp(gain, 0.0f, 1.0f), std::memory_order_release);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetChannelGain(JNIEnv*, jobject, jint channel, jfloat gain) {
+    if (channel < 0 || channel > 15 || !std::isfinite(gain)) return;
+    gChannelGain[channel].store(std::clamp(gain, 0.0f, 1.5f), std::memory_order_release);
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeLoadLoop(JNIEnv* env, jobject, jstring path) {
     if (!path) return JNI_FALSE;
