@@ -21,11 +21,12 @@ Deno.serve(async (request) => {
     const { data: device, error: lookupError } = await adminDb.from("tm_devices")
       .select("id,device_code,revoked_at").eq("id", deviceId).eq("user_id", user.id).maybeSingle();
     if (lookupError || !device) return safeError(lookupError, "DEVICE_NOT_FOUND", 404, "That device was not found on your account.");
-    if (device.revoked_at) return respond({ revoked: true, alreadyRevoked: true, deviceCode: device.device_code });
-    const now = new Date().toISOString();
-    const { error: deviceUpdateError } = await adminDb.from("tm_devices")
-      .update({ revoked_at: now }).eq("id", device.id).eq("user_id", user.id);
-    if (deviceUpdateError) return safeError(deviceUpdateError, "DEVICE_REVOKE_FAILED", 500, "The device could not be deactivated.");
+    const now = device.revoked_at ?? new Date().toISOString();
+    if (!device.revoked_at) {
+      const { error: deviceUpdateError } = await adminDb.from("tm_devices")
+        .update({ revoked_at: now }).eq("id", device.id).eq("user_id", user.id);
+      if (deviceUpdateError) return safeError(deviceUpdateError, "DEVICE_REVOKE_FAILED", 500, "The device could not be deactivated.");
+    }
     const { data: licenses, error: licenseError } = await adminDb.from("tm_licenses")
       .update({ status: "revoked", revoked_at: now, updated_at: now })
       .eq("device_id", device.id).eq("user_id", user.id).eq("status", "active")
