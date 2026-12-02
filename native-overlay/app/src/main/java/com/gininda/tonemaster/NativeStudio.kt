@@ -76,10 +76,13 @@ object NativeProjectStore {
             val tracks = (0 until a.length()).mapNotNull { i ->
                 val t = a.optJSONObject(i) ?: return@mapNotNull null
                 val e = t.optJSONArray("events") ?: JSONArray()
+                val isBeatTrack = t.optBoolean("beat")
+                val storedChannel = t.optInt("channel").coerceIn(0, 15)
                 NativeProjectTrack(
                     id = t.optString("id"), name = t.optString("name", "Track"),
-                    slot = t.optInt("slot").coerceIn(0, 3), channel = t.optInt("channel").coerceIn(0, 15),
-                    isBeat = t.optBoolean("beat"), pad = t.optInt("pad").coerceIn(0, 19),
+                    slot = t.optInt("slot").coerceIn(0, 3),
+                    channel = if (!isBeatTrack && storedChannel == 0) (i % 15) + 1 else storedChannel,
+                    isBeat = isBeatTrack, pad = t.optInt("pad").coerceIn(0, 19),
                     volume = t.optDouble("volume", 1.0).toFloat().coerceIn(0f, 1.5f),
                     muted = t.optBoolean("muted"), solo = t.optBoolean("solo"),
                     events = (0 until e.length()).mapNotNull { j ->
@@ -327,10 +330,11 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Button(onClick = {
-                val n = project.tracks.size.coerceAtMost(15)
-                val t = NativeProjectTrack("inst_${System.nanoTime()}", "Instrument ${n + 1}", n % 4, n)
+                val n = project.tracks.count { !it.isBeat }
+                val channel = (n % 15) + 1
+                val t = NativeProjectTrack("inst_${System.nanoTime()}", "Instrument ${n + 1}", n % 4, channel)
                 update(project.copy(tracks = project.tracks + t)); selectedTrack = project.tracks.size
-            }, enabled = project.tracks.size < 16) { Text("+ INSTRUMENT TRACK", fontSize = 9.sp) }
+            }, enabled = project.tracks.size < 16 && project.tracks.count { !it.isBeat } < 15) { Text("+ INSTRUMENT TRACK", fontSize = 9.sp) }
             Button(onClick = {
                 val n = project.tracks.size.coerceAtMost(15)
                 val t = NativeProjectTrack("beat_${System.nanoTime()}", "Beat ${n + 1}", 0, n, true, 0)
