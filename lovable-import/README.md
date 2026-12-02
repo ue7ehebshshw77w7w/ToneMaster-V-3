@@ -7,10 +7,14 @@ This folder prepares the database-backed ToneMaster V3 services for the Lovable 
 - supabase/migrations/202612020002_storage_and_releases.sql: private storage bucket and APK/AAB release metadata.
 - supabase/migrations/202612020003_api_grants.sql: explicit PostgREST grants for the public/authenticated client roles.
 - supabase/migrations/202612020004_integrity_constraints.sql: enforce one active licence per device, one licence per payment, and open-only customer ticket creation.
-- supabase/migrations/202612020005_activation_rate_limit.sql: private activation-attempt ledger for rate limiting.\n- supabase/migrations/202612020006_customer_account_support.sql: account/support indexes and message constraints.\n- supabase/migrations/202612020007_payment_receipts.sql: immutable receipt snapshots generated after verified payment completion.\n- supabase/migrations/202612020008_support_thread_seed.sql: preserve initial ticket messages in the support conversation thread.\n- supabase/migrations/202612020009_admin_dashboard_metrics.sql: admin-only aggregate sales and operations metrics.
+- supabase/migrations/202612020005_activation_rate_limit.sql: private activation-attempt ledger for rate limiting.
+- supabase/migrations/202612020006_customer_account_support.sql: account/support indexes and message constraints.
+- supabase/migrations/202612020007_payment_receipts.sql: immutable receipt snapshots generated after verified payment completion.
+- supabase/migrations/202612020008_support_thread_seed.sql: preserve initial ticket messages in the support conversation thread.
+- supabase/migrations/202612020009_admin_dashboard_metrics.sql: admin-only aggregate sales and operations metrics.
 - LOVABLE_BUILD_PROMPT.md: full implementation brief for Lovable's customer portal, owner/admin portal, Supabase Edge Functions and Android integration contract.
 - API_CONTRACT.md and LICENSE_FORMAT.md: native API payloads and exact TM1 signing format.
-- supabase/functions/: starter Edge Functions for PayPal order creation/webhooks, device-bound licence activation, catalogue, private downloads, app updates, support tickets, admin support replies, announcements, licence revocation, pack publishing, APK/AAB release publishing and pack entitlement management and device/licence status synchronisation, customer account dashboard, profile editing, device management and customer support replies, payment receipt history and owner dashboard analytics.
+- supabase/functions/: starter Edge Functions for PayPal order creation/webhooks, device-bound licence activation, catalogue, private downloads, app updates, support tickets, admin support replies, announcements, licence revocation, pack publishing, APK/AAB release publishing, pack entitlement management, device/licence status synchronisation, customer account dashboard, profile editing, device management, customer support replies, payment receipt history and owner dashboard analytics.
 - supabase/config.toml: JWT verification settings for those functions.
 
 ## Important production boundaries
@@ -26,7 +30,7 @@ This folder prepares the database-backed ToneMaster V3 services for the Lovable 
 
 ## Tomorrow's integration sequence
 1. Create the Lovable project and Supabase environment.
-2. Apply migration 001 then 002.
+2. Apply all nine SQL migrations in numeric order from 001 through 009.
 3. Register the owner account and manually assign admin role using the SQL statement in LOVABLE_BUILD_PROMPT.md.
 4. Build the customer portal and separate admin portal.
 5. Implement Edge Functions and add server secrets.
