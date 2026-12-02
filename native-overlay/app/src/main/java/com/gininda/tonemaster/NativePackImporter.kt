@@ -4,117 +4,334 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.gininda.tonemaster.audio.NativeEngine
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.io.BufferedInputStream
+import java.util.UUID
 import java.util.zip.ZipInputStream
 
 /**
- * Offline instrument pack importer.
- * ZIP entries are copied one entry at a time (never copy the ZipInputStream to EOF).
- * Marker #1..#61 maps to MIDI 24..84, matching the current E500 sample map.
+ * Offline instrument importer.
+ *
+ * Preferred ZIP format:
+ *   manifest.json
+ *   samples/C3.wav
+ *   samples/C4.wav
+ *
+ * manifest.json:
+ * {
+ *   "formatVersion": 1,
+ *   "instrument": { "name": "Example Piano" },
+ *   "samples": [
+ *     { "file": "samples/C3.wav", "midiNote": 48 },
+ *     { "file": "samples/C4.wav", "midiNote": 60 }
+ *   ]
+ * }
+ *
+ * Legacy numbered/Marker #N E500 packs remain supported as a fallback.
  */
 object NativePackImporter {
     data class Report(val loaded: Int, val rejected: Int, val message: String)
 
+    private data class SampleMapping(val relativePath: String, val midiNote: Int)
+
     private val marker = Regex("Marker\\s*#(\\d+)", RegexOption.IGNORE_CASE)
+    private val leadingNumber = Regex("^(\\d+)")
     private val safeName = Regex("[^A-Za-z0-9._-]")
+    private const val MAX_ENTRIES = 256
+    private const val MAX_SAMPLE_BYTES = 128L * 1024L * 1024L
+    private const val MAX_PACK_BYTES = 512L * 1024L * 1024L
+    private const val MAX_MANIFEST_BYTES = 256 * 1024
 
     fun loadInstalled(context: Context): Int {
         val root = File(context.filesDir, "instruments")
+        if (!root.isDirectory) return 0
         var loaded = 0
-        root.walkTopDown().filter { it.isFile && it.extension.equals("wav", true) }.forEach { file ->
-            val note = Regex("note_(\\d+)\\.wav", RegexOption.IGNORE_CASE).find(file.name)?.groupValues?.get(1)?.toIntOrNull()
-                ?: marker.find(file.name)?.groupValues?.get(1)?.toIntOrNull()?.plus(23)
-                ?: return@forEach
-            if (note in 0..127 && NativeEngine.loadSample(note, file.absolutePath)) loaded++
+        root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.forEach { packDir ->
+            val mappings = readManifestMappings(packDir)
+            val selected = if (mappings.isNotEmpty()) {
+                mappings
+            } else {
+                legacyMappings(packDir)
+            }
+            selected.forEach { mapping ->
+                val file = safeChild(packDir, mapping.relativePath) ?: return@forEach
+                if (file.isFile && isWaveFile(file) &&
+                    NativeEngine.loadSample(mapping.midiNote, file.absolutePath)) {
+                    loaded++
+                }
+            }
         }
         return loaded
     }
 
     fun import(context: Context, uri: Uri, displayName: String = "Imported"): Report {
-        val resolvedName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        val resolvedName = context.contentResolver.query(
+            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+        )?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         } ?: displayName
-        val root = File(context.filesDir, "instruments").apply { mkdirs() }
-        val packName = resolvedName.substringBeforeLast('.', resolvedName).replace(safeName, "_").ifBlank { "Imported" }
-        val packDir = File(root, packName).apply { mkdirs() }
-        var loaded = 0
+
+        val root = File(context.filesDir, "instruments")
+        if (!root.exists() && !root.mkdirs()) return Report(0, 1, "Cannot create instrument storage")
+        val baseName = resolvedName.substringBeforeLast('.', resolvedName)
+            .replace(safeName, "_").trim('_').ifBlank { "Imported" }
+        val packId = baseName.take(48) + "_" + UUID.randomUUID().toString().take(8)
+        val staging = File(root, ".staging_$packId")
+        if (!staging.mkdirs()) return Report(0, 1, "Cannot create temporary pack folder")
+
         var rejected = 0
-        val input = context.contentResolver.openInputStream(uri) ?: return Report(0, 1, "Cannot open selected file")
-        input.use { source ->
-            val raw = BufferedInputStream(source)
-            raw.mark(8)
-            val signature = ByteArray(4)
-            val signatureBytes = raw.read(signature)
-            raw.reset()
-            val isZip = signatureBytes == 4 && signature[0] == 0x50.toByte() && signature[1] == 0x4b.toByte()
-            if (isZip) {
-                ZipInputStream(raw).use { zip ->
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
-                        try {
-                            if (!entry.isDirectory && entry.name.endsWith(".wav", true)) {
-                                val base = entry.name.substringAfterLast('/').substringAfterLast('\\')
-                                val markerNo = marker.find(base)?.groupValues?.get(1)?.toIntOrNull()
-                                    ?: Regex("^(\\d+)").find(base)?.groupValues?.get(1)?.toIntOrNull()
-                                if (markerNo == null || markerNo !in 1..128) {
+        var totalBytes = 0L
+        val extracted = linkedMapOf<String, File>()
+        var manifestBytes: ByteArray? = null
+        var singleWav = false
+
+        try {
+            val source = context.contentResolver.openInputStream(uri)
+                ?: return fail(staging, 1, "Cannot open selected file")
+            source.use { stream ->
+                val raw = BufferedInputStream(stream)
+                raw.mark(8)
+                val signature = ByteArray(4)
+                val signatureCount = raw.read(signature)
+                raw.reset()
+                val isZip = signatureCount == 4 &&
+                    signature[0] == 0x50.toByte() && signature[1] == 0x4b.toByte()
+
+                if (isZip) {
+                    ZipInputStream(raw).use { zip ->
+                        var entryCount = 0
+                        while (true) {
+                            val entry = zip.nextEntry ?: break
+                            entryCount++
+                            if (entryCount > MAX_ENTRIES) throw IllegalArgumentException("Pack contains too many files")
+                            try {
+                                if (entry.isDirectory) continue
+                                val relative = normalizeEntryPath(entry.name)
+                                if (relative == null) {
                                     rejected++
-                                } else {
-                                    val note = if (markerNo <= 61) markerNo + 23 else markerNo.coerceIn(0, 127)
-                                    val target = File(packDir, "note_${note}.wav")
-                                    val ok = copyCurrentEntry(zip, target)
-                                    if (ok && NativeEngine.loadSample(note, target.absolutePath)) loaded++ else { target.delete(); rejected++ }
+                                    continue
                                 }
+                                if (relative.equals("manifest.json", true)) {
+                                    val bytes = readEntryBounded(zip, MAX_MANIFEST_BYTES.toLong())
+                                    manifestBytes = bytes
+                                } else if (relative.endsWith(".wav", true)) {
+                                    if (extracted.containsKey(relative)) {
+                                        rejected++
+                                        continue
+                                    }
+                                    val target = safeChild(staging, relative)
+                                        ?: throw IllegalArgumentException("Unsafe sample path")
+                                    target.parentFile?.mkdirs()
+                                    val copied = copyEntryBounded(zip, target, MAX_SAMPLE_BYTES)
+                                    totalBytes += copied
+                                    if (totalBytes > MAX_PACK_BYTES) throw IllegalArgumentException("Instrument pack is too large")
+                                    if (isWaveFile(target)) extracted[relative] = target
+                                    else { target.delete(); rejected++ }
+                                }
+                            } finally {
+                                zip.closeEntry()
                             }
-                        } finally {
-                            zip.closeEntry()
                         }
                     }
-                }
-            } else if (displayName.endsWith(".wav", true) || (signatureBytes == 4 && String(signature, Charsets.US_ASCII) == "RIFF")) {
-                val markerNo = marker.find(resolvedName)?.groupValues?.get(1)?.toIntOrNull()
-                    ?: Regex("(?:note[_ -]?)?(\\d{1,3})", RegexOption.IGNORE_CASE).find(resolvedName)?.groupValues?.get(1)?.toIntOrNull()
-                val note = markerNo?.let { if (it in 1..61) it + 23 else it }
-                if (note == null || note !in 0..127) rejected++ else {
-                    val target = File(packDir, "note_${note}.wav")
-                    val ok = FileOutputStream(target).use { out -> raw.copyTo(out); true }
-                    if (ok && NativeEngine.loadSample(note, target.absolutePath)) loaded++ else { target.delete(); rejected++ }
-                }
-            } else rejected++
-        }
-        return Report(loaded, rejected, if (loaded > 0) "$loaded samples loaded offline" else "No supported numbered WAV samples found")
-    }
-
-    private fun copyCurrentEntry(zip: ZipInputStream, target: File): Boolean {
-        return try {
-            FileOutputStream(target).use { out ->
-                val buffer = ByteArray(32 * 1024)
-                var total = 0L
-                while (true) {
-                    val n = zip.read(buffer)
-                    if (n < 0) break
-                    total += n
-                    if (total > 128L * 1024 * 1024) throw IllegalArgumentException("WAV entry too large")
-                    out.write(buffer, 0, n)
+                } else if (resolvedName.endsWith(".wav", true) ||
+                    (signatureCount == 4 && String(signature, Charsets.US_ASCII) == "RIFF")) {
+                    singleWav = true
+                    val target = File(staging, "sample.wav")
+                    FileOutputStream(target).use { out ->
+                        val buffer = ByteArray(32 * 1024)
+                        var count = 0L
+                        while (true) {
+                            val n = raw.read(buffer)
+                            if (n < 0) break
+                            count += n
+                            if (count > MAX_SAMPLE_BYTES) throw IllegalArgumentException("WAV file is too large")
+                            out.write(buffer, 0, n)
+                        }
+                        totalBytes = count
+                    }
+                    if (isWaveFile(target)) extracted["sample.wav"] = target
+                    else { target.delete(); rejected++ }
+                } else {
+                    rejected++
                 }
             }
-            isWaveFile(target)
-        } catch (_: Exception) {
-            target.delete()
-            false
+
+            if (extracted.isEmpty()) return fail(staging, rejected + 1, "No valid WAV samples found")
+            val mappings = if (manifestBytes != null) {
+                parseManifest(manifestBytes!!, extracted.keys)
+            } else if (singleWav) {
+                val note = noteFromLegacyName(resolvedName)
+                if (note == null) emptyList() else listOf(SampleMapping("sample.wav", note))
+            } else {
+                legacyMappingsFromFiles(extracted.keys)
+            }
+
+            if (mappings.isEmpty()) {
+                return fail(staging, rejected + extracted.size, "No valid sample mapping found. Add manifest.json with file and midiNote entries.")
+            }
+            val duplicateNotes = mappings.groupBy { it.midiNote }.filterValues { it.size > 1 }.keys
+            if (duplicateNotes.isNotEmpty()) {
+                return fail(staging, rejected + duplicateNotes.size, "Manifest maps more than one sample to the same MIDI note")
+            }
+
+            val manifestFile = File(staging, "manifest.json")
+            if (manifestBytes != null) {
+                manifestFile.writeBytes(manifestBytes!!)
+            } else {
+                val generated = JSONObject()
+                    .put("formatVersion", 1)
+                    .put("instrument", JSONObject().put("name", baseName))
+                val sampleArray = org.json.JSONArray()
+                mappings.forEach { mapping ->
+                    sampleArray.put(JSONObject()
+                        .put("file", mapping.relativePath)
+                        .put("midiNote", mapping.midiNote))
+                }
+                generated.put("samples", sampleArray)
+                manifestFile.writeText(generated.toString(2))
+            }
+
+            val finalDir = File(root, packId)
+            if (!staging.renameTo(finalDir)) {
+                return fail(staging, rejected + 1, "Could not finalize imported instrument pack")
+            }
+
+            var loaded = 0
+            var failedLoads = 0
+            mappings.forEach { mapping ->
+                val file = safeChild(finalDir, mapping.relativePath)
+                if (file != null && file.isFile && NativeEngine.loadSample(mapping.midiNote, file.absolutePath)) loaded++
+                else failedLoads++
+            }
+            val totalRejected = rejected + failedLoads
+            return Report(
+                loaded,
+                totalRejected,
+                if (loaded > 0) "$loaded samples installed offline" else "Pack saved but no samples could be loaded"
+            )
+        } catch (error: Exception) {
+            return fail(staging, rejected + 1, error.message ?: "Instrument import failed")
         }
     }
 
-    /** The native decoder validates PCM16/24/32 integer and 32-bit float RIFF WAV audio. */
-    private fun isWaveFile(file: File): Boolean {
+    private fun parseManifest(bytes: ByteArray, availableFiles: Set<String>): List<SampleMapping> {
+        if (bytes.isEmpty() || bytes.size > MAX_MANIFEST_BYTES) return emptyList()
+        val root = JSONObject(String(bytes, Charsets.UTF_8))
+        val version = root.optInt("formatVersion", 1)
+        if (version != 1) return emptyList()
+        val samples = root.optJSONArray("samples") ?: return emptyList()
+        if (samples.length() == 0 || samples.length() > 128) return emptyList()
+        val result = mutableListOf<SampleMapping>()
+        val usedPaths = mutableSetOf<String>()
+        for (i in 0 until samples.length()) {
+            val item = samples.optJSONObject(i) ?: return emptyList()
+            val rawPath = item.optString("file", "")
+            val path = normalizeEntryPath(rawPath) ?: return emptyList()
+            val note = if (item.has("midiNote")) item.optInt("midiNote", -1)
+                else item.optInt("rootNote", -1)
+            if (!path.endsWith(".wav", true) || path !in availableFiles ||
+                note !in 0..127 || !usedPaths.add(path)) return emptyList()
+            result += SampleMapping(path, note)
+        }
+        return result
+    }
+
+    private fun readManifestMappings(packDir: File): List<SampleMapping> {
         return try {
-            file.inputStream().use { input ->
-                val h = ByteArray(12)
-                input.read(h) == 12 &&
-                    String(h, 0, 4, Charsets.US_ASCII) == "RIFF" &&
-                    String(h, 8, 4, Charsets.US_ASCII) == "WAVE"
+            val file = File(packDir, "manifest.json")
+            if (!file.isFile || file.length() > MAX_MANIFEST_BYTES) return emptyList()
+            parseManifest(file.readBytes(), packDir.walkTopDown()
+                .filter { it.isFile && it.extension.equals("wav", true) }
+                .map { it.relativeTo(packDir).invariantSeparatorsPath }
+                .toSet())
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun legacyMappings(packDir: File): List<SampleMapping> =
+        legacyMappingsFromFiles(packDir.walkTopDown()
+            .filter { it.isFile && it.extension.equals("wav", true) }
+            .map { it.relativeTo(packDir).invariantSeparatorsPath }
+            .toList())
+
+    private fun legacyMappingsFromFiles(paths: Collection<String>): List<SampleMapping> {
+        val result = mutableListOf<SampleMapping>()
+        val usedNotes = mutableSetOf<Int>()
+        paths.forEach { path ->
+            val note = noteFromLegacyName(path.substringAfterLast('/')) ?: return@forEach
+            if (usedNotes.add(note)) result += SampleMapping(path, note)
+        }
+        return result
+    }
+
+    private fun noteFromLegacyName(name: String): Int? {
+        marker.find(name)?.groupValues?.get(1)?.toIntOrNull()?.let { number ->
+            return if (number in 1..61) number + 23 else number.takeIf { it in 0..127 }
+        }
+        val number = leadingNumber.find(name)?.groupValues?.get(1)?.toIntOrNull()
+            ?: Regex("(?:note[_ -]?)(\\d{1,3})", RegexOption.IGNORE_CASE)
+                .find(name)?.groupValues?.get(1)?.toIntOrNull()
+            ?: return null
+        return if (number in 1..61) number + 23 else number.takeIf { it in 0..127 }
+    }
+
+    private fun normalizeEntryPath(raw: String): String? {
+        val normalized = raw.replace('\\', '/')
+        if (normalized.isBlank() || normalized.startsWith('/') ||
+            normalized.contains(':') || normalized.split('/').any { it == ".." || it.isBlank() }) return null
+        val parts = normalized.split('/').filter { it != "." }
+        if (parts.isEmpty() || parts.any { it.startsWith(".") && it != ".samples" }) return null
+        return parts.joinToString("/")
+    }
+
+    private fun safeChild(parent: File, relative: String): File? {
+        val child = File(parent, relative).canonicalFile
+        val base = parent.canonicalFile
+        return if (child.path.startsWith(base.path + File.separator)) child else null
+    }
+
+    private fun copyEntryBounded(zip: ZipInputStream, target: File, maxBytes: Long): Long {
+        var total = 0L
+        FileOutputStream(target).use { out ->
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val count = zip.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > maxBytes) throw IllegalArgumentException("WAV entry is too large")
+                out.write(buffer, 0, count)
             }
-        } catch (_: Exception) { false }
+        }
+        return total
+    }
+
+    private fun readEntryBounded(zip: ZipInputStream, maxBytes: Long): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val count = zip.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > maxBytes) throw IllegalArgumentException("manifest.json is too large")
+            out.write(buffer, 0, count)
+        }
+        return out.toByteArray()
+    }
+
+    private fun isWaveFile(file: File): Boolean = try {
+        file.inputStream().use { input ->
+            val header = ByteArray(12)
+            input.read(header) == 12 &&
+                String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                String(header, 8, 4, Charsets.US_ASCII) == "WAVE"
+        }
+    } catch (_: Exception) { false }
+
+    private fun fail(staging: File, rejected: Int, message: String): Report {
+        staging.deleteRecursively()
+        return Report(0, rejected, message)
     }
 }
