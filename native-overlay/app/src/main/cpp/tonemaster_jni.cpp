@@ -16,6 +16,7 @@ constexpr int kVoiceCount = 16;
 constexpr float kTwoPi = 6.28318530718f;
 struct Sample { int sampleRate = 44100; int rootMidi = 60; std::vector<float> data; };
 std::array<std::atomic<const Sample*>, 128> gSampleLookup{};
+std::array<std::atomic<const Sample*>, 20> gPadLookup{};
 std::mutex gSampleMutex;
 std::vector<std::unique_ptr<Sample>> gOwnedSamples;
 std::atomic<float> gVibratoDepth{0.0f};
@@ -80,7 +81,7 @@ struct Voice {
     float phase = 0.0f;
     float envelope = 0.0f;
 };
-enum class CommandType : int { NoteOn = 1, NoteOff = 2 };
+enum class CommandType : int { NoteOn = 1, NoteOff = 2, PadTrigger = 3 };
 struct AudioCommand { CommandType type; int midi; int velocity; };
 class CommandQueue {
     static constexpr size_t kCapacity = 256;
@@ -124,6 +125,8 @@ public:
     std::atomic<unsigned int> nextVoice{0};
     CommandQueue commands;
     float modulationPhase = 0.0f;
+    struct PadVoice { const Sample* sample = nullptr; double position = 0.0; bool playing = false; };
+    std::array<PadVoice, 20> pads{};
 
     void startVoice(int midi, int velocity) {
         Voice* selected = nullptr;
@@ -155,6 +158,7 @@ public:
         while (commands.pop(command)) {
             if (command.type == CommandType::NoteOn) startVoice(command.midi, command.velocity);
             else if (command.type == CommandType::NoteOff) releaseVoice(command.midi);
+            else if (command.type == CommandType::PadTrigger && command.midi >= 0 && command.midi < 20) { auto& pad = pads[command.midi]; pad.sample = gPadLookup[command.midi].load(std::memory_order_acquire); pad.position = 0.0; pad.playing = pad.sample != nullptr; }
         }
     }
 
@@ -207,6 +211,14 @@ public:
                     voice.usesSample = false;
                 }
             }
+            for (auto& pad : pads) {
+                if (pad.playing && pad.sample && !pad.sample->data.empty()) {
+                    const auto& data = pad.sample->data;
+                    const size_t pi = static_cast<size_t>(pad.position);
+                    if (pi < data.size()) { mixed += data[pi] * 0.8f; pad.position += static_cast<double>(pad.sample->sampleRate) / sr; }
+                    else { pad.playing = false; pad.sample = nullptr; }
+                }
+            }
             const float tremoloGain = 1.0f - (tremolo * 0.5f) * (0.5f + 0.5f * lfo);
             mixed *= (0.22f / std::sqrt(static_cast<float>(kVoiceCount))) * master * tremoloGain;
             mixed = std::clamp(mixed, -0.85f, 0.85f);
@@ -223,6 +235,7 @@ public:
         if (midi < 0 || midi > 127) return;
         commands.push({CommandType::NoteOff, midi, 0});
     }
+    void triggerPad(int pad) { if (pad >= 0 && pad < 20) commands.push({CommandType::PadTrigger, pad, 127}); }
 };
 
 std::shared_ptr<oboe::AudioStream> stream;
@@ -255,6 +268,24 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
     { std::lock_guard<std::mutex> lock(gSampleMutex); gOwnedSamples.push_back(std::move(sample)); }
     gSampleLookup[midi].store(raw, std::memory_order_release);
     return JNI_TRUE;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeLoadPad(JNIEnv* env, jobject, jint pad, jstring path) {
+    if (pad < 0 || pad >= 20 || !path) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(path, nullptr);
+    if (!chars) return JNI_FALSE;
+    auto sample = readPcm16Wav(chars);
+    env->ReleaseStringUTFChars(path, chars);
+    if (!sample) return JNI_FALSE;
+    const Sample* raw = sample.get();
+    { std::lock_guard<std::mutex> lock(gSampleMutex); gOwnedSamples.push_back(std::move(sample)); }
+    gPadLookup[pad].store(raw, std::memory_order_release);
+    return JNI_TRUE;
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeTriggerPad(JNIEnv*, jobject, jint pad) {
+    if (!startEngine()) return;
+    std::shared_ptr<ToneCallback> target;
+    { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
+    if (target) target->triggerPad(pad);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOn(JNIEnv*, jobject, jint midi, jint vel) {
     if (!startEngine()) return;
