@@ -14,7 +14,7 @@ Build the database-backed web control centre for the existing native Android app
 
 ## First setup
 1. Create/connect the Lovable-managed Supabase project.
-2. Apply both SQL migrations in lovable-import/supabase/migrations/ in filename order.
+2. Apply all three SQL migrations in lovable-import/supabase/migrations/ in filename order.
 3. Confirm RLS is enabled on every customer/business table and private storage bucket tonemaster-private exists.
 4. Configure Supabase Auth with email/password registration and login, email verification, password reset, and optional Google OAuth only after credentials are configured.
 5. Do not commit secrets. Store PayPal client secret, webhook ID, Ed25519 private signing key, and Supabase service-role key only as server-side Edge Function secrets.
