@@ -1,4 +1,6 @@
-package com.gininda.tonemaster.audio\n\nimport com.gininda.tonemaster.NativeMidiRecorder
+package com.gininda.tonemaster.audio
+
+import com.gininda.tonemaster.NativeMidiRecorder
 
 /** Kotlin bridge to the Oboe real-time audio engine. */
 object NativeEngine {
