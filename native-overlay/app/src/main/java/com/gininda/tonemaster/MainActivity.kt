@@ -72,7 +72,18 @@ class MainActivity : ComponentActivity() {
                 var reverb by remember { mutableFloatStateOf(18f) }
                 var delay by remember { mutableFloatStateOf(0f) }
 
-                val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                    if (uris.isNotEmpty()) {
+                        sampleStatus = "IMPORTING " + uris.size + " PACK(S)..."
+                        Thread {
+                            var total = 0
+                            uris.forEach { uri -> total += try { E500SampleInstaller.install(this@MainActivity, uri) } catch (_: Exception) { 0 } }
+                            runOnUiThread { sampleStatus = if (total > 0) total.toString() + " SAMPLES LOADED • " + uris.size + " PACK(S)" else "IMPORT FAILED — CHECK ZIP" }
+                        }.start()
+                    }
+                }
+                /*
+                val legacySingleZipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) {
                         sampleStatus = "IMPORTING SAMPLE PACK..."
                         Thread {
@@ -81,7 +92,7 @@ class MainActivity : ComponentActivity() {
                         }.start()
                     }
                 }
-                val loopPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+\n                */\n                val loopPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                     if (uris.isNotEmpty()) {
                         loopReady = false
                         loopPlaying = false
