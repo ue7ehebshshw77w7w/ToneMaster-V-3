@@ -1,7 +1,5 @@
 package com.gininda.tonemaster
 
-import android.media.MediaPlayer
-import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -34,7 +32,6 @@ import java.io.FileOutputStream
 
 class MainActivity : ComponentActivity() {
     private var midiInput: AndroidMidiInput? = null
-    private var loopPlayer: MediaPlayer? = null
 
     override fun onStart() {
         super.onStart()
@@ -179,11 +176,9 @@ class MainActivity : ComponentActivity() {
                                     Button(onClick = { loopPicker.launch(arrayOf("audio/*")) }, colors = ButtonDefaults.buttonColors(containerColor = TM.Orange, contentColor = TM.Bg)) { Text("IMPORT LOOP") }
                                     Button(enabled = loopReady, onClick = {
                                         val p = loopPlayer
-                                        if (p != null) {
-                                            if (p.isPlaying) { p.pause(); loopPlaying = false } else { p.start(); loopPlaying = true }
-                                        }
+                                        if (p != null) { loopPlaying = !loopPlaying; NativeEngine.setLoopPlaying(loopPlaying) }
                                     }) { Text(if (loopPlaying) "PAUSE" else "PLAY") }
-                                    OutlinedButton(enabled = loopReady, onClick = { loopPlayer?.pause(); loopPlayer?.seekTo(0); loopPlaying = false }) { Text("STOP") }
+                                    OutlinedButton(enabled = loopReady, onClick = { NativeEngine.setLoopPlaying(false); loopPlaying = false }) { Text("STOP") }
                                 }
                                 if (loopLibrary.isNotEmpty()) {
                                     Text("LOOP LIBRARY • " + loopLibrary.size + " FILES", color = TM.Orange, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -285,18 +280,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun prepareLoop(file: File, ready: () -> Unit, failed: () -> Unit) {
-        loopPlayer?.release()
-        loopPlayer = MediaPlayer().apply {
-            setOnPreparedListener { ready() }
-            setOnErrorListener { _, _, _ -> failed(); true }
-            try { setDataSource(file.absolutePath); isLooping = true; prepareAsync() }
-            catch (_: Exception) { release(); failed() }
-        }
+        NativeEngine.setLoopPlaying(false)
+        if (NativeEngine.loadLoop(file.absolutePath)) ready() else failed()
     }
 
     override fun onDestroy() {
-        loopPlayer?.release()
-        loopPlayer = null
         NativeEngine.stop()
         super.onDestroy()
     }
