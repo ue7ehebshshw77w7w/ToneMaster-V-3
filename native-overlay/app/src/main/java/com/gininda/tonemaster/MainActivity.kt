@@ -201,6 +201,19 @@ class MainActivity : ComponentActivity() {
                                     Text(b, color = TM.Muted, fontSize = 10.sp)
                                 }
                             }
+                            Text("ARRANGEMENT TRACKS", color = TM.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            listOf("KEYS", "BASS", "DRUMS", "STRINGS").forEachIndexed { index, track ->
+                                Row(Modifier.fillMaxWidth().background(TM.Panel, RoundedCornerShape(10.dp)).padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(track, color = TM.Text, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(62.dp))
+                                    Row(Modifier.weight(1f).height(32.dp).background(TM.Bg, RoundedCornerShape(6.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        repeat(4) { block ->
+                                            Box(Modifier.weight(1f).fillMaxHeight().background(if ((block + index) % 3 == 0) TM.Orange.copy(alpha = .75f) else TM.Orange.copy(alpha = .25f), RoundedCornerShape(4.dp)))
+                                        }
+                                    }
+                                    Text("  M", color = TM.Muted, fontSize = 9.sp)
+                                }
+                            }
+                            Text("Piano roll and multitrack editing are visual layout at this stage; recording and project persistence will be added after the database phase.", color = TM.Muted, fontSize = 10.sp)
                         }
                     }
                     Row(Modifier.fillMaxWidth().background(TM.Panel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
