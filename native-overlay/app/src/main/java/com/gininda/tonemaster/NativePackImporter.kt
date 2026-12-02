@@ -45,6 +45,31 @@ object NativePackImporter {
     private const val MAX_PACK_BYTES = 512L * 1024L * 1024L
     private const val MAX_MANIFEST_BYTES = 256 * 1024
 
+    data class InstalledPack(val id: String, val name: String, val sampleCount: Int, val sizeBytes: Long)
+
+    fun installedPacks(context: Context): List<InstalledPack> {
+        val root = File(context.filesDir, "instruments")
+        if (!root.isDirectory) return emptyList()
+        return root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.map { dir ->
+            val manifest = try {
+                val file = File(dir, "manifest.json")
+                if (file.isFile && file.length() <= MAX_MANIFEST_BYTES) JSONObject(file.readText()) else JSONObject()
+            } catch (_: Exception) { JSONObject() }
+            val name = manifest.optJSONObject("instrument")?.optString("name")
+                ?.takeIf { it.isNotBlank() } ?: dir.name
+            val samples = dir.walkTopDown().filter { it.isFile && it.extension.equals("wav", true) }.toList()
+            InstalledPack(dir.name, name, samples.size, samples.sumOf { it.length() })
+        }?.sortedBy { it.name.lowercase() } ?: emptyList()
+    }
+
+    fun deletePack(context: Context, packId: String): Boolean {
+        if (packId.isBlank() || packId.contains('/') || packId.contains('\\\\') || packId.startsWith(".")) return false
+        val root = File(context.filesDir, "instruments").canonicalFile
+        val target = File(root, packId).canonicalFile
+        if (target.parentFile != root || !target.isDirectory) return false
+        return target.deleteRecursively()
+    }
+
     fun loadInstalled(context: Context): Int {
         val root = File(context.filesDir, "instruments")
         if (!root.isDirectory) return 0
