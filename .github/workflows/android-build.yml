@@ -6,6 +6,7 @@ on:
     paths:
       - 'ToneMaster-V3-M1.zip'
       - 'native-overlay/**'
+      - 'desktop/**'
       - 'e500-fretless-pack.zip.part-*'
       - 'app/**'
       - '.github/workflows/android-build.yml'
