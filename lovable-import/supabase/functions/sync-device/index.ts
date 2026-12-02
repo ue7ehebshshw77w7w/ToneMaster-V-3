@@ -1,43 +1,62 @@
 import { preflight, respond, safeError } from "../_shared/http.ts";
 import { adminDb, requireUser } from "../_shared/supabase.ts";
-
-Deno.serve(async (request) => {
-  const options = preflight(request);
-  if (options) return options;
-  try {
-    if (request.method !== "POST") return safeError(null, "METHOD_NOT_ALLOWED", 405, "Method not allowed.");
-    const user = await requireUser(request);
-    const body = await request.json();
-    const deviceCode = typeof body.deviceId === "string" ? body.deviceId.trim().toUpperCase() : "";
-    const appVersion = typeof body.appVersion === "string" ? body.appVersion.slice(0, 32) : null;
-    if (!/^TM(?:-[A-Z0-9]{4}){4}$/.test(deviceCode)) return safeError(null, "DEVICE_ID_INVALID", 400, "The ToneMaster Device ID is invalid.");
-
-    const { data: device, error: deviceError } = await adminDb.from("tm_devices")
-      .select("id,device_code,platform,app_version,last_seen_at,revoked_at")
-      .eq("device_code", deviceCode).eq("user_id", user.id).maybeSingle();
-    if (deviceError) return safeError(deviceError, "DEVICE_LOOKUP_FAILED", 500, "Device status could not be checked.");
-    if (!device) return respond({ registered: false, licenseStatus: "not_registered" });
-
-    const now = new Date().toISOString();
-    const { error: updateError } = await adminDb.from("tm_devices")
-      .update({ app_version: appVersion, last_seen_at: now }).eq("id", device.id);
-    if (updateError) return safeError(updateError, "DEVICE_SYNC_FAILED", 500, "Device information could not be synchronised.");
-
-    const { data: license, error: licenseError } = await adminDb.from("tm_licenses")
-      .select("id,status,expires_at,revoked_at").eq("device_id", device.id)
-      .order("created_at", { ascending: false }).limit(1).maybeSingle();
-    if (licenseError) return safeError(licenseError, "LICENSE_SYNC_FAILED", 500, "Licence status could not be synchronised.");
-    const expired = license?.expires_at && Date.parse(license.expires_at) <= Date.now();
-    const licenseStatus = device.revoked_at ? "device_revoked" : expired ? "expired" : license?.status ?? "none";
-    return respond({
-      registered: true,
-      device: { deviceId: device.device_code, platform: device.platform, appVersion, lastSeenAt: now },
-      licenseStatus,
-      licenseId: license?.id ?? null,
-      expiresAt: license?.expires_at ?? null,
-      serverCheckedAt: now
-    });
-  } catch (error) {
-    return safeError(error, "DEVICE_SYNC_FAILED", 400, "Device status could not be synchronised.");
+const PUB="_1vgYHTvzTMJ0TAD5-djhTU97YJNDoe-TwqsNPXePuY";
+const PREFIX=new Uint8Array([48,42,48,5,6,3,43,101,112,3,33,0]);
+const dec=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+const enc=(b:Uint8Array)=>{let s="";for(const x of b)s+=String.fromCharCode(x);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");};
+async function sign(device:string,customer:string){
+ const raw=dec(Deno.env.get("TONEMASTER_ED25519_PRIVATE_KEY")??"");
+ const key=await crypto.subtle.importKey("pkcs8",raw.slice().buffer as ArrayBuffer,{name:"Ed25519"},false,["sign"]);
+ const payload=new TextEncoder().encode(JSON.stringify({product:"ToneMaster",device,customer}));
+ const sig=new Uint8Array(await crypto.subtle.sign("Ed25519",key,payload.slice().buffer as ArrayBuffer));
+ const pub=await crypto.subtle.importKey("spki",new Uint8Array([...PREFIX,...dec(PUB)]).buffer as ArrayBuffer,{name:"Ed25519"},false,["verify"]);
+ if(!await crypto.subtle.verify("Ed25519",pub,sig.slice().buffer as ArrayBuffer,payload.slice().buffer as ArrayBuffer))throw new Error("Signing key does not match Android public key.");
+ const code="TM1."+enc(payload)+"."+enc(sig);
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code)))).map(x=>x.toString(16).padStart(2,"0")).join("");
+ return {code,hash,payload:{product:"ToneMaster",device,customer},signature:enc(sig)};
+}
+Deno.serve(async req=>{
+ const opt=preflight(req);if(opt)return opt;
+ try{
+  if(req.method!=="POST")return safeError(null,"METHOD_NOT_ALLOWED",405,"Method not allowed.");
+  const user=await requireUser(req), body=await req.json();
+  const code=typeof body.deviceId==="string"?body.deviceId.trim().toUpperCase():"";
+  const version=typeof body.appVersion==="string"?body.appVersion.slice(0,32):null;
+  if(!/^TM(?:-[A-Z0-9]{4}){4}$/.test(code))return safeError(null,"DEVICE_ID_INVALID",400,"Invalid ToneMaster Device ID.");
+  const {data:legacy,error:le}=await adminDb.from("tm_legacy_purchases").select("status,customer_name").eq("device_code",code).maybeSingle();
+  if(le)return safeError(le,"LEGACY_LOOKUP_FAILED",500,"Previous purchase could not be checked.");
+  if(legacy?.status==="revoked")return respond({registered:false,licenseStatus:"revoked"});
+  let {data:device,error:de}=await adminDb.from("tm_devices").select("id,user_id,device_code,revoked_at").eq("device_code",code).maybeSingle();
+  if(de)return safeError(de,"DEVICE_LOOKUP_FAILED",500,"Device could not be checked.");
+  if(device&&device.user_id!==user.id)return safeError(null,"DEVICE_ACCOUNT_MISMATCH",409,"This device belongs to another account.");
+  if(device?.revoked_at)return respond({registered:true,licenseStatus:"device_revoked"});
+  if(!device){const r=await adminDb.from("tm_devices").insert({user_id:user.id,device_code:code,platform:"android",app_version:version}).select("id,user_id,device_code,revoked_at").single();if(r.error||!r.data)return safeError(r.error,"DEVICE_REGISTER_FAILED",500,"Device registration failed.");device=r.data;}
+  else {const r=await adminDb.from("tm_devices").update({app_version:version,last_seen_at:new Date().toISOString()}).eq("id",device.id);if(r.error)return safeError(r.error,"DEVICE_SYNC_FAILED",500,"Device sync failed.");}
+  let {data:license,error:licErr}=await adminDb.from("tm_licenses").select("id,status,expires_at").eq("device_id",device.id).eq("status","active").order("created_at",{ascending:false}).limit(1).maybeSingle();
+  if(licErr)return safeError(licErr,"LICENSE_LOOKUP_FAILED",500,"Licence status could not be checked.");
+  let source="existing", paymentId:string|null=null;
+  if(!license&&legacy?.status==="verified")source="legacy_admin_verified";
+  if(!license&&!legacy){
+   const pays=await adminDb.from("tm_payments").select("id,product_id,amount_minor,currency").eq("user_id",user.id).eq("status","completed").order("completed_at",{ascending:true}).limit(20);
+   if(pays.error)return safeError(pays.error,"PAYMENT_LOOKUP_FAILED",500,"Purchases could not be checked.");
+   for(const p of pays.data??[]){
+    const pr=await adminDb.from("tm_products").select("code,price_minor,currency").eq("id",p.product_id).maybeSingle();
+    if(pr.data?.code!=="TONEMASTER_V3"||p.amount_minor!==pr.data.price_minor||p.currency.trim()!==pr.data.currency.trim())continue;
+    const used=await adminDb.from("tm_licenses").select("id").eq("payment_id",p.id).maybeSingle();
+    if(used.error)return safeError(used.error,"PAYMENT_LICENCE_CHECK_FAILED",500,"Purchase entitlement check failed.");
+    if(!used.data){paymentId=p.id;source="completed_payment";break;}
+   }
   }
+  let activationCode:string|null=null;
+  if(!license&&source!=="existing"){
+   const prof=await adminDb.from("tm_profiles").select("display_name").eq("user_id",user.id).maybeSingle();
+   const customer=(legacy?.customer_name||prof.data?.display_name||"ToneMaster customer").trim().slice(0,100);
+   const signed=await sign(code,customer);
+   const product=await adminDb.from("tm_products").select("id").eq("code","TONEMASTER_V3").single();
+   const created=await adminDb.from("tm_licenses").insert({user_id:user.id,device_id:device.id,product_id:product.data.id,payment_id:paymentId,status:"active",key_hash:signed.hash,signed_payload:signed.payload,signature_b64:signed.signature,issued_at:new Date().toISOString()}).select("id,status,expires_at").single();
+   if(created.error||!created.data)return safeError(created.error,"AUTO_UNLOCK_FAILED",500,"Purchase verified but automatic unlocking failed. Contact support.");
+   license=created.data;activationCode=signed.code;
+  }
+  return respond({registered:true,device:{deviceId:device.device_code,platform:"android",appVersion:version,lastSeenAt:new Date().toISOString()},licenseStatus:license?.status??"not_purchased",licenseId:license?.id??null,expiresAt:license?.expires_at??null,entitlementSource:source,activationCode,autoUnlocked:!!activationCode,serverCheckedAt:new Date().toISOString()});
+ }catch(e){return safeError(e,"DEVICE_SYNC_FAILED",400,"Device status could not be synchronised.");}
 });
