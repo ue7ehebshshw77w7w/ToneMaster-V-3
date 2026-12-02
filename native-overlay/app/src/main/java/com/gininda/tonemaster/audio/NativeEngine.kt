@@ -5,11 +5,13 @@ object NativeEngine {
     val loaded: Boolean = try { System.loadLibrary("tonemaster"); true } catch (_: UnsatisfiedLinkError) { false }
     external fun nativeVersion(): String
     external fun nativeStart(): Boolean
+    external fun nativeLoadSample(midiNote: Int, absolutePath: String): Boolean
     external fun nativeNoteOn(midiNote: Int, velocity: Int)
     external fun nativeNoteOff(midiNote: Int)
     external fun nativeStop()
     fun version(): String = if (loaded) nativeVersion() else "Native audio library unavailable"
     fun start(): Boolean = loaded && nativeStart()
+    fun loadSample(note: Int, path: String): Boolean = loaded && nativeLoadSample(note, path)
     fun noteOn(note: Int, velocity: Int = 100) { if (loaded) nativeNoteOn(note, velocity) }
     fun noteOff(note: Int) { if (loaded) nativeNoteOff(note) }
     fun stop() { if (loaded) nativeStop() }
