@@ -53,7 +53,7 @@ Implement Supabase Edge Functions (or equivalent Lovable server functions), with
 4. catalogue: return only published pack metadata and compatible app release metadata.
 5. create-pack-download: require auth and active entitlement (or explicit free-pack rule); create download event and return short-lived signed URL from private bucket.
 6. check-app-update: return latest published release for requested channel and current version code; never expose permanent storage URL.
-7. admin-pack-upload / admin-release-upload: verify admin role server-side, validate size/type/hash/manifest, store privately, and write metadata.
+7. admin-publish-pack / admin-publish-release: verify admin role server-side, confirm the file exists in private storage and its size matches, validate metadata/hash fields, publish/version the catalogue record, and write audit logs. The admin web UI may upload directly to the private bucket using the admin-only storage RLS policy. The admin must calculate SHA-256 before finalization; Android verifies the hash after download.
 8. admin-licence-action: verify admin role; issue/revoke/rebind only with audit entries and clear business rules.
 9. create-support-ticket: authenticated customer function that creates an open ticket for the caller only. support-reply and publish-announcement remain admin-only.
 
