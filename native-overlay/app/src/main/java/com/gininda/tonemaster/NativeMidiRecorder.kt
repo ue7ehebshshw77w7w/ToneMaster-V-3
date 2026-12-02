@@ -20,15 +20,15 @@ object NativeMidiRecorder {
         active = true
     }
 
-    fun noteOn(note: Int, velocity: Int) {
-        if (!active || note !in 0..127) return
+    fun noteOn(note: Int, velocity: Int, channel: Int = 0) {
+        if (!active || note !in 0..127 || channel !in 0..15) return
         val beat = (System.nanoTime() - startedAtNs).coerceAtLeast(0L) / 1_000_000_000.0 * bpm / 60.0
-        pending[note] = Pending(beat, velocity.coerceIn(1, 127))
+        pending[channel * 128 + note] = Pending(beat, velocity.coerceIn(1, 127))
     }
 
-    fun noteOff(note: Int) {
-        if (!active) return
-        val start = pending.remove(note) ?: return
+    fun noteOff(note: Int, channel: Int = 0) {
+        if (!active || channel !in 0..15) return
+        val start = pending.remove(channel * 128 + note) ?: return
         val endBeat = (System.nanoTime() - startedAtNs).coerceAtLeast(0L) / 1_000_000_000.0 * bpm / 60.0
         completed.add(NativeNoteEvent(start.beat, (endBeat - start.beat).coerceAtLeast(0.06), note, start.velocity))
     }
