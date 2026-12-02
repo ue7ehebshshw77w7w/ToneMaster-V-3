@@ -29,6 +29,16 @@ jobs:
           unzip -q ToneMaster-V3-M1.zip -d _project
           test -f _project/ToneMaster-V3/settings.gradle.kts
 
+      - name: Inspect MIDI and audio engine structure
+        working-directory: _project/ToneMaster-V3
+        run: |
+          echo '--- Source files ---'
+          find app/src -type f | sort
+          echo '--- MIDI/audio implementation references ---'
+          grep -RInE 'Midi|MIDI|AudioTrack|AudioManager|Oboe|AAudio|JNI|native' app/src --include='*.kt' --include='*.java' --include='*.cpp' --include='*.h' --include='*.hpp' || true
+          echo '--- Native build configuration ---'
+          find . -maxdepth 5 \( -name 'CMakeLists.txt' -o -name 'build.gradle*' \) -type f -print
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
