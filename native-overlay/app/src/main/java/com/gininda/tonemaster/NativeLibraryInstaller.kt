@@ -69,6 +69,13 @@ object NativeLibraryInstaller {
                 if (archive.length() > MAX_ARCHIVE || sha256(archive) != sha) throw IllegalStateException("$title failed its integrity check. Please retry.")
                 val destination = File(staging, id)
                 extract(archive, destination, kind)
+                if (kind.contains("tone")) {
+                    val instrumentRoot = File(context.filesDir, "instruments")
+                    instrumentRoot.mkdirs()
+                    val installedTone = File(instrumentRoot, id)
+                    installedTone.deleteRecursively()
+                    destination.copyRecursively(installedTone, overwrite = true)
+                }
                 File(destination, ".installed").writeText(sha)
                 archive.delete()
                 done++
@@ -175,6 +182,19 @@ object NativeLibraryInstaller {
                     }
                 }
                 zip.closeEntry()
+            }
+        }
+        if (kind.contains("tone")) {
+            val manifest = File(destination, "manifest.json")
+            if (manifest.isFile && manifest.length() <= 256 * 1024) {
+                val json = JSONObject(manifest.readText())
+                val samples = json.optJSONArray("samples")
+                if (samples != null) for (i in 0 until samples.length()) {
+                    val sample = samples.optJSONObject(i) ?: continue
+                    val path = sample.optString("file")
+                    if (path.endsWith(".wav", true)) sample.put("file", "$path.tmenc")
+                }
+                manifest.writeText(json.toString())
             }
         }
         if (kind.contains("beat")) {
