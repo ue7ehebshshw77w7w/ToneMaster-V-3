@@ -1,4 +1,4 @@
-name: Android APK build
+name: Android offline APK build
 
 on:
   workflow_dispatch:
@@ -25,71 +25,41 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Unpack Android project
+      - name: Unpack native Android project baseline
         run: |
           mkdir -p _project
           unzip -q ToneMaster-V3-M1.zip -d _project
           test -f _project/ToneMaster-V3/settings.gradle.kts
-          # Keep the untouched V16 project available for source inspection.
           test -f _project/ToneMaster-V3/app/src/main/AndroidManifest.xml
 
-      - name: Inspect MIDI and audio engine structure
-        working-directory: _project/ToneMaster-V3
-        run: |
-          echo '--- Source files ---'
-          find app/src -type f | sort
-          echo '--- MIDI/audio implementation references ---'
-          grep -RInE 'Midi|MIDI|AudioTrack|AudioManager|Oboe|AAudio|JNI|native' app/src --include='*.kt' --include='*.java' --include='*.cpp' --include='*.h' --include='*.hpp' || true
-          echo '--- Native build configuration ---'
-          find . -maxdepth 5 \( -name 'CMakeLists.txt' -o -name 'build.gradle*' \) -type f -print
-          echo '--- NativeEngine.kt ---'
-          cat app/src/main/java/com/gininda/tonemaster/audio/NativeEngine.kt
-          echo '--- tonemaster_jni.cpp ---'
-          cat app/src/main/cpp/tonemaster_jni.cpp
-          echo '--- CMakeLists.txt ---'
-          cat app/src/main/cpp/CMakeLists.txt
-          echo '--- app/build.gradle.kts ---'
-          cat app/build.gradle.kts
-          echo '--- AndroidManifest.xml ---'
-          cat app/src/main/AndroidManifest.xml
-
-      - name: Upload extracted Android source for implementation
-        uses: actions/upload-artifact@v4
-        with:
-          name: ToneMaster-source-snapshot
-          path: |
-            _project/ToneMaster-V3/app/src/**
-            _project/ToneMaster-V3/*.gradle*
-            _project/ToneMaster-V3/app/build.gradle.kts
-            _project/ToneMaster-V3/gradle/**
-            _project/ToneMaster-V3/gradle.properties
-            _project/ToneMaster-V3/settings.gradle.kts
-          if-no-files-found: error
-      - name: Apply native engine overlay (temporary build validation only)
+      - name: Apply native offline app sources
         run: cp -R native-overlay/. _project/ToneMaster-V3/
 
+      - name: Verify app has no backend or network dependency
+        working-directory: _project/ToneMaster-V3
+        run: |
+          ! grep -RInE 'supabase|firebase|google-services|INTERNET' app/src/main app/build.gradle.kts
+          grep -q 'screenOrientation="sensorLandscape"' app/src/main/AndroidManifest.xml
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Run Android unit tests and build debug APK
+      - name: Run tests and build installable APKs
         working-directory: _project/ToneMaster-V3
-        run: gradle --no-daemon testDebugUnitTest assembleDebug
+        run: gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease
 
-      - name: Show build outputs if build fails
-        if: failure()
-        working-directory: _project/ToneMaster-V3
-        run: |
-          echo '--- Project files ---'
-          find . -maxdepth 3 -type f | sort | head -200
-          echo '--- APK output directory ---'
-          find app/build/outputs -maxdepth 5 -type f -print 2>/dev/null || true
-
-      - name: Upload APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: ToneMaster-debug-apk
           path: _project/ToneMaster-V3/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload offline release-variant APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ToneMaster-offline-release-apk
+          path: _project/ToneMaster-V3/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
