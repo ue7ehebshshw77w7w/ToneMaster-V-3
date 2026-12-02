@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun StatusPanel(title: String, value: String) {
+private fun RowScope.StatusPanel(title: String, value: String) {
     Column(Modifier.weight(1f).background(TM.Panel, RoundedCornerShape(8.dp)).padding(10.dp)) {
         Text(title, color = TM.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text(value, color = TM.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
