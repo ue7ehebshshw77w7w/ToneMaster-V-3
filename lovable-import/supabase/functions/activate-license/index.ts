@@ -50,6 +50,16 @@ Deno.serve(async (request) => {
     if (!/^[0-9a-f-]{36}$/i.test(paymentId)) return safeError(null, "PAYMENT_ID_INVALID", 400, "Choose a valid completed payment.");
     if (!/^TM(?:-[A-Z0-9]{4}){4}$/.test(deviceId)) return safeError(null, "DEVICE_ID_INVALID", 400, "Enter the Device ID shown in the ToneMaster app.");
 
+    const { error: attemptInsertError } = await adminDb.from("tm_activation_attempts").insert({
+      user_id: user.id, payment_id: paymentId, device_code: deviceId
+    });
+    if (attemptInsertError) return safeError(attemptInsertError, "ACTIVATION_RATE_CHECK_FAILED", 500, "Activation is temporarily unavailable.");
+    const rateWindow = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const { count: recentAttempts, error: rateError } = await adminDb.from("tm_activation_attempts")
+      .select("id", { count: "exact", head: true }).eq("user_id", user.id).gte("created_at", rateWindow);
+    if (rateError) return safeError(rateError, "ACTIVATION_RATE_CHECK_FAILED", 500, "Activation is temporarily unavailable.");
+    if ((recentAttempts ?? 0) > 8) return safeError(null, "ACTIVATION_RATE_LIMITED", 429, "Too many activation attempts. Wait a few minutes and try again.");
+
     const { data: payment, error: paymentError } = await adminDb.from("tm_payments")
       .select("id,user_id,product_id,status").eq("id", paymentId).maybeSingle();
     if (paymentError || !payment || payment.user_id !== user.id || payment.status !== "completed") {
