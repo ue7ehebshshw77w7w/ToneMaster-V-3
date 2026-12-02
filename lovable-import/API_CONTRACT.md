@@ -104,3 +104,8 @@ Do not return stack traces, secrets, provider credentials, raw private key mater
 
 ## Native offline behaviour
 Cloud authentication, catalogue, purchases and downloads are optional online capabilities. Audio engine, installed samples, keyboard and locally saved projects must continue working if network requests fail or the user is offline.
+
+## Admin publishing endpoints
+- POST /admin-publish-pack: admin-only; publishes a previously uploaded private ZIP after storage-path, file-size, metadata and SHA-256 format checks.
+- POST /admin-publish-release: admin-only; publishes a previously uploaded private APK/AAB release after storage-path, file-size, metadata and SHA-256 format checks.
+- Browser uploads must use the authenticated admin Supabase session and the private bucket's admin-only storage policy. Calculate SHA-256 before finalization. Android verifies the hash after downloading.
