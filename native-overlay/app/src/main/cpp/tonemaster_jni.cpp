@@ -23,7 +23,7 @@ std::array<std::atomic<unsigned int>, 16> gChannelInstrumentMask{};
 std::array<std::atomic<int>, 16> gChannelPerformanceMode{};
 std::array<std::atomic<int>, 16> gChannelSplitPoint{};
 std::array<std::atomic<float>, kInstrumentSlotCount> gInstrumentGain{1.0f, 1.0f, 1.0f, 1.0f};
-std::array<std::atomic<float>, 16> gChannelGain{};
+std::array<std::atomic<float>, 16> gChannelGain{1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
 std::array<std::atomic<const Sample*>, 20> gPadLookup{};
 std::atomic<const Sample*> gLoopLookup{nullptr};
 std::mutex gSampleMutex;
