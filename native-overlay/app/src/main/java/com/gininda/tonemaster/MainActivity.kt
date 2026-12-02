@@ -27,6 +27,9 @@ import com.gininda.tonemaster.midi.AndroidMidiInput
 import com.gininda.tonemaster.ui.theme.TM
 import com.gininda.tonemaster.ui.theme.ToneMasterTheme
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
@@ -35,6 +38,8 @@ class MainActivity : ComponentActivity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val statusState = mutableStateOf("Preparing audio engine…")
     private var midiInput: AndroidMidiInput? = null
+    private val sequencerExecutor = Executors.newSingleThreadScheduledExecutor()
+    private var sequencerTask: ScheduledFuture<*>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +61,9 @@ class MainActivity : ComponentActivity() {
                 var loadedPads by remember { mutableStateOf(setOf<Int>()) }
                 var loopLoaded by remember { mutableStateOf(false) }
                 var loopPlaying by remember { mutableStateOf(false) }
+                val sequenceSteps = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(false) } } }
+                var sequenceBpm by remember { mutableIntStateOf(120) }
+                var sequencePlaying by remember { mutableStateOf(false) }
 
                 val padLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
                     if (uri != null) {
@@ -117,7 +125,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS").forEach { item ->
+                        listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ").forEach { item ->
                             Button(onClick = { page = item }, shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = if (page == item) Color(0xFF176B9B) else Color(0xFF182337)),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
@@ -264,6 +272,68 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 Text("Loop playback runs at original sample speed. Tempo stretching is not enabled yet.", color = Color(0xFFFFA04D), fontSize = 9.sp)
+                            }
+                        }
+                        "SEQ" -> {
+                            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("16-STEP SEQUENCER", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        Text("Each step triggers the matching Beat Station pad", color = Color(0xFF8796AC), fontSize = 9.sp)
+                                    }
+                                    Button(onClick = {
+                                        if (!sequencePlaying) {
+                                            val pattern = sequenceSteps.toList().toBooleanArray()
+                                            val counter = AtomicInteger(0)
+                                            val interval = (60000L / sequenceBpm / 4L).coerceAtLeast(1L)
+                                            sequencerTask?.cancel(false)
+                                            sequencerTask = sequencerExecutor.scheduleAtFixedRate({
+                                                val step = counter.getAndUpdate { (it + 1) % 16 }
+                                                if (pattern[step]) NativeEngine.triggerPad(step)
+                                            }, 0L, interval, TimeUnit.MILLISECONDS)
+                                            sequencePlaying = true
+                                        } else {
+                                            sequencerTask?.cancel(false)
+                                            sequencerTask = null
+                                            sequencePlaying = false
+                                        }
+                                    }, colors = ButtonDefaults.buttonColors(containerColor = if (sequencePlaying) Color(0xFFB66A25) else Color(0xFF176B9B))) {
+                                        Text(if (sequencePlaying) "STOP" else "PLAY", fontSize = 11.sp)
+                                    }
+                                }
+                                Surface(color = Color(0xFF151F30), shape = RoundedCornerShape(16.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("TEMPO  $sequenceBpm BPM", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Slider(value = sequenceBpm.toFloat(), onValueChange = { sequenceBpm = it.toInt() }, valueRange = 60f..180f, steps = 119)
+                                        Text("16 STEPS • 4 BARS OF 16TH-NOTE EVENTS", color = Color(0xFF8796AC), fontSize = 9.sp)
+                                    }
+                                }
+                                repeat(4) { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        repeat(4) { column ->
+                                            val step = row * 4 + column
+                                            val enabled = sequenceSteps[step]
+                                            Surface(modifier = Modifier.weight(1f).height(70.dp), shape = RoundedCornerShape(12.dp),
+                                                color = if (enabled) Color(0xFF176B9B) else Color(0xFF182337),
+                                                onClick = {
+                                                    sequenceSteps[step] = !sequenceSteps[step]
+                                                    if (sequencePlaying) {
+                                                        sequencerTask?.cancel(false)
+                                                        sequencePlaying = false
+                                                    }
+                                                }) {
+                                                Column(Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                                    Text("STEP ${step + 1}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    Text(if (enabled) "PAD ${step + 1} ON" else "OFF", color = if (enabled) Color(0xFFBDEFE3) else Color(0xFF8796AC), fontSize = 9.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { repeat(16) { sequenceSteps[it] = false }; sequencerTask?.cancel(false); sequencePlaying = false }) { Text("CLEAR PATTERN") }
+                                    Text("Load WAVs into matching pads in Beat Station first.", color = Color(0xFFFFA04D), fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                                }
                             }
                         }
                         else -> {
