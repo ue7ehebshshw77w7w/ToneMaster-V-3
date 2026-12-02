@@ -50,6 +50,7 @@ object NativeLibraryInstaller {
                 return Result(false, "No sound or beat packs are assigned to this account yet. Contact Gininda Music.")
             }
             var done = 0
+            val stagedInstrumentIds = mutableListOf<String>()
             owned.forEach { pack ->
                 val id = pack.optString("id")
                 val kind = pack.optString("kind").lowercase()
@@ -60,6 +61,13 @@ object NativeLibraryInstaller {
                 if (existing.isFile && existing.readText().trim() == expectedHash && expectedHash.isNotBlank()) {
                     val previousPack = File(root, id)
                     if (previousPack.isDirectory) previousPack.copyRecursively(File(staging, id), overwrite = true)
+                    if (kind.contains("tone") || kind.contains("instrument")) {
+                        val installedPack = File(context.filesDir, "instruments/$id")
+                        if (installedPack.isDirectory) {
+                            installedPack.copyRecursively(File(staging, "instrument_staging/$id"), overwrite = true)
+                            stagedInstrumentIds += id
+                        }
+                    }
                     done++
                     return@forEach
                 }
@@ -78,12 +86,14 @@ object NativeLibraryInstaller {
                 if (archive.length() > MAX_ARCHIVE || sha256(archive) != sha) throw IllegalStateException("$title failed its integrity check. Please retry.")
                 val destination = File(staging, id)
                 extract(archive, destination, kind)
-                if ((kind.contains("tone") || kind.contains("instrument"))) {
-                    val instrumentRoot = File(context.filesDir, "instruments")
-                    instrumentRoot.mkdirs()
-                    val installedTone = File(instrumentRoot, id)
-                    installedTone.deleteRecursively()
-                    destination.copyRecursively(installedTone, overwrite = true)
+                if (kind.contains("tone") || kind.contains("instrument")) {
+                    val stagedTone = File(staging, "instrument_staging/$id")
+                    stagedTone.parentFile?.mkdirs()
+                    if (stagedTone.exists()) stagedTone.deleteRecursively()
+                    if (!destination.copyRecursively(stagedTone, overwrite = true).exists()) {
+                        throw IllegalStateException("Could not stage instrument pack $title")
+                    }
+                    stagedInstrumentIds += id
                 }
                 File(destination, ".installed").writeText(sha)
                 archive.delete()
@@ -106,6 +116,25 @@ object NativeLibraryInstaller {
                     throw IllegalStateException("Could not publish the installed beat library")
                 }
                 beatBackup.deleteRecursively()
+            }
+            // Publish verified instrument packs only after the library directory commits.
+            val instrumentRoot = File(context.filesDir, "instruments")
+            if (stagedInstrumentIds.isNotEmpty() && !instrumentRoot.exists() && !instrumentRoot.mkdirs()) {
+                throw IllegalStateException("Could not prepare instrument storage")
+            }
+            stagedInstrumentIds.forEach { id ->
+                val stagedTone = File(root, "instrument_staging/$id")
+                val installedTone = File(instrumentRoot, id)
+                val backupTone = File(instrumentRoot, ".backup_$id")
+                backupTone.deleteRecursively()
+                if (installedTone.exists() && !installedTone.renameTo(backupTone)) {
+                    throw IllegalStateException("Could not safely replace instrument pack $id")
+                }
+                if (!stagedTone.renameTo(installedTone)) {
+                    if (backupTone.exists()) backupTone.renameTo(installedTone)
+                    throw IllegalStateException("Could not publish instrument pack $id")
+                }
+                backupTone.deleteRecursively()
             }
             File(root, ".complete").writeText("1")
             context.getSharedPreferences("tm_library", Context.MODE_PRIVATE).edit()
