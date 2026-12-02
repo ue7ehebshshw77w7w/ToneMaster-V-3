@@ -139,9 +139,9 @@ class MainActivity : ComponentActivity() {
                             }
                             Column(Modifier.fillMaxWidth().background(TM.Panel, RoundedCornerShape(12.dp)).padding(12.dp)) {
                                 Text("MODULATION WHEEL  " + modWheel.toInt(), color = TM.Text, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Slider(value = modWheel, onValueChange = { modWheel = it }, valueRange = 0f..127f)
+                                Slider(value = modWheel, onValueChange = { modWheel = it; NativeEngine.setPerformanceControls(pitchBend / 50f, modWheel / 127f) }, valueRange = 0f..127f)
                                 Text("PITCH BEND  " + pitchBend.toInt(), color = TM.Text, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Slider(value = pitchBend, onValueChange = { pitchBend = it }, valueRange = -100f..100f)
+                                Slider(value = pitchBend, onValueChange = { pitchBend = it; NativeEngine.setPerformanceControls(pitchBend / 50f, modWheel / 127f) }, valueRange = -100f..100f)
                             }
                             Column(Modifier.fillMaxWidth().background(TM.Panel, RoundedCornerShape(12.dp)).padding(12.dp)) {
                                 Text("MASTER VOLUME  " + master.toInt() + "%", color = TM.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
