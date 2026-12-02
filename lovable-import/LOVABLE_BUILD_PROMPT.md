@@ -81,3 +81,8 @@ The native app will later be configured with Lovable/Supabase project URL and an
 - Storage private and signed downloads tested.
 - Android integration API contract documented, but do not claim the Android app is connected until actual URL/key configuration and device testing are completed.
 - Include setup guide, environment-variable list, and clear list of anything still waiting on credentials or external verification.
+## Customer account screens to build
+- Account dashboard: profile summary, current licence state, recent payments, owned packs and registered devices. Load data from GET customer-account; never expose private fields from database rows.
+- Edit profile: PATCH update-profile. Show validation errors and success only after the server confirms the update.
+- Device management: GET/POST manage-devices. Clearly explain that deactivating a device revokes its active device-bound licence; the old device must reconnect to learn about revocation. Require a confirmation dialog before deactivation.
+- Support conversation: show ticket messages in chronological order and allow a customer reply using customer-support-reply. Closed tickets are read-only; create a new ticket for a new issue.
