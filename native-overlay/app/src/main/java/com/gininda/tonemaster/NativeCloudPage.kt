@@ -92,6 +92,27 @@ fun NativeCloudPage(context:Context,executor:ExecutorService,onStatus:(String)->
  var licence by remember{mutableStateOf(NativeLicenceManager.current(context))}
  val handler=remember{Handler(Looper.getMainLooper())}
  LaunchedEffect(Unit){session=TmSession.get(context)}
+ LaunchedEffect(session) {
+  val token=session?.optString("access_token").orEmpty()
+  if(token.isNotBlank()) {
+   executor.execute {
+    val result=TmApi.sync(NativeLicenceManager.deviceId(context),token)
+    handler.post {
+     if(result.ok) {
+      val code=result.json.optString("activationCode")
+      if(code.isNotBlank()) {
+       licence=NativeLicenceManager.activate(context,code)
+       message=if(licence.active)"Purchase verified. ToneMaster automatically unlocked." else licence.message
+       onStatus(if(licence.active)"TONEMASTER UNLOCKED" else "LICENCE CHECK FAILED")
+      } else {
+       licence=NativeLicenceManager.current(context)
+       message=if(licence.active)"ToneMaster is unlocked on this device." else "Signed in. No completed purchase found yet."
+      }
+     } else message=result.error
+    }
+   }
+  }
+ }
  fun run(action:()->TmHttp,success:(TmHttp)->Unit){
   if(busy)return
   busy=true;message="Connecting securely…"
