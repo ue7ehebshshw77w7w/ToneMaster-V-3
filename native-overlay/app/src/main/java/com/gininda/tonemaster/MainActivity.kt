@@ -87,8 +87,16 @@ class MainActivity : ComponentActivity() {
                 var loadedPads by remember { loadedPadsState }
                 var loopLoaded by remember { loopLoadedState }
                 var loopPlaying by remember { mutableStateOf(false) }
-                val sequenceSteps = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(false) } } }
-                var sequenceBpm by remember { mutableIntStateOf(120) }
+                val sequencePrefs = remember { getSharedPreferences("tm_sequencer", MODE_PRIVATE) }
+                val sequenceSteps = remember {
+                    val saved = sequencePrefs.getString("pattern_1", null)?.split(",")
+                    mutableStateListOf<Boolean>().apply {
+                        repeat(16) { index -> add(saved?.getOrNull(index) == "1") }
+                    }
+                }
+                var sequenceBpm by remember {
+                    mutableIntStateOf(sequencePrefs.getInt("bpm", 120).coerceIn(60, 180))
+                }
                 var sequencePlaying by remember { mutableStateOf(false) }
 
                 val padLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -350,7 +358,10 @@ class MainActivity : ComponentActivity() {
                                 Surface(color = Color(0xFF151F30), shape = RoundedCornerShape(16.dp)) {
                                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text("TEMPO  $sequenceBpm BPM", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                        Slider(value = sequenceBpm.toFloat(), onValueChange = { sequenceBpm = it.toInt() }, valueRange = 60f..180f, steps = 119)
+                                        Slider(value = sequenceBpm.toFloat(), onValueChange = {
+                                            sequenceBpm = it.toInt()
+                                            sequencePrefs.edit().putInt("bpm", sequenceBpm).apply()
+                                        }, valueRange = 60f..180f, steps = 119)
                                         Text("16 STEPS • 4 BARS OF 16TH-NOTE EVENTS", color = Color(0xFF8796AC), fontSize = 9.sp)
                                     }
                                 }
@@ -363,6 +374,7 @@ class MainActivity : ComponentActivity() {
                                                 color = if (enabled) Color(0xFF176B9B) else Color(0xFF182337),
                                                 onClick = {
                                                     sequenceSteps[step] = !sequenceSteps[step]
+                                                    sequencePrefs.edit().putString("pattern_1", sequenceSteps.joinToString(",") { if (it) "1" else "0" }).apply()
                                                     if (sequencePlaying) {
                                                         sequencerTask?.cancel(false)
                                                         sequencePlaying = false
@@ -377,7 +389,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { repeat(16) { sequenceSteps[it] = false }; sequencerTask?.cancel(false); sequencePlaying = false }) { Text("CLEAR PATTERN") }
+                                    OutlinedButton(onClick = {
+                                        repeat(16) { sequenceSteps[it] = false }
+                                        sequencePrefs.edit().putString("pattern_1", sequenceSteps.joinToString(",") { if (it) "1" else "0" }).apply()
+                                        sequencerTask?.cancel(false)
+                                        sequencerTask = null
+                                        sequencePlaying = false
+                                    }) { Text("CLEAR PATTERN") }
                                     Text("Load WAVs into matching pads in Beat Station first.", color = Color(0xFFFFA04D), fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterVertically))
                                 }
                             }
