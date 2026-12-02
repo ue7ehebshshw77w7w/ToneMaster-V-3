@@ -2,7 +2,6 @@ package com.gininda.tonemaster
 
 import android.media.MediaPlayer
 import android.media.AudioAttributes
-import android.media.SoundPool
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -36,7 +35,6 @@ import java.io.FileOutputStream
 class MainActivity : ComponentActivity() {
     private var midiInput: AndroidMidiInput? = null
     private var loopPlayer: MediaPlayer? = null
-    private var padSoundPool: SoundPool? = null
 
     override fun onStart() {
         super.onStart()
@@ -52,7 +50,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NativeEngine.start()
-        padSoundPool = SoundPool.Builder().setMaxStreams(20).setAudioAttributes(AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()).build()
         val initialSamples = E500SampleInstaller.loadInstalled(this)
         setContent {
             ToneMasterTheme {
@@ -62,7 +59,6 @@ class MainActivity : ComponentActivity() {
                 var loopReady by remember { mutableStateOf(false) }
                 var loopPlaying by remember { mutableStateOf(false) }
                 val padFiles = remember { mutableStateListOf<File>() }
-                val padSoundIds = remember { mutableStateListOf<Int>() }
                 val loopLibrary = remember { mutableStateListOf<File>() }
                 var bpm by remember { mutableFloatStateOf(120f) }
                 var octave by remember { mutableIntStateOf(0) }
@@ -110,8 +106,8 @@ class MainActivity : ComponentActivity() {
                             val imported = selectedUris.mapNotNull { uri -> try { copyPadSample(uri) } catch (_: Exception) { null } }
                             runOnUiThread {
                                 imported.forEach { file ->
-                                    val soundId = padSoundPool?.load(file.absolutePath, 1) ?: 0
-                                    if (soundId != 0) { padFiles.add(file); padSoundIds.add(soundId) }
+                                    val padIndex = padFiles.size
+                                    if (padIndex < 20 && NativeEngine.loadPad(padIndex, file.absolutePath)) padFiles.add(file)
                                 }
                             }
                         }.start()
@@ -213,7 +209,7 @@ class MainActivity : ComponentActivity() {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     (0 until 5).forEach { c ->
                                         val n = r * 5 + c + 1
-                                        Box(Modifier.weight(1f).aspectRatio(1f).background(TM.Panel, RoundedCornerShape(12.dp)).border(1.dp, TM.Orange.copy(alpha = .4f), RoundedCornerShape(12.dp)).clickable { if (n <= padSoundIds.size) padSoundPool?.play(padSoundIds[n - 1], 1f, 1f, 1, 0, 1f) }.padding(6.dp), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.weight(1f).aspectRatio(1f).background(TM.Panel, RoundedCornerShape(12.dp)).border(1.dp, TM.Orange.copy(alpha = .4f), RoundedCornerShape(12.dp)).clickable { if (n <= padFiles.size) NativeEngine.triggerPad(n - 1) }.padding(6.dp), contentAlignment = Alignment.Center) {
                                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                 Text(n.toString().padStart(2, '0'), color = TM.Text, fontSize = 20.sp, fontWeight = FontWeight.Black)
                                                 Text(if (n <= padFiles.size) padFiles[n - 1].name.take(10) else "EMPTY", color = TM.Muted, fontSize = 8.sp)
@@ -302,8 +298,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         loopPlayer?.release()
         loopPlayer = null
-        padSoundPool?.release()
-        padSoundPool = null
         NativeEngine.stop()
         super.onDestroy()
     }
