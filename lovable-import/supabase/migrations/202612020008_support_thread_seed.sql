@@ -22,4 +22,5 @@ from public.tm_support_tickets t
 where not exists (
   select 1 from public.tm_support_messages m
   where m.ticket_id = t.id and m.sender_id = t.user_id and m.sender_is_admin = false
+    and m.created_at = t.created_at and m.message = t.message
 );
