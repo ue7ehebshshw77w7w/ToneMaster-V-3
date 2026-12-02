@@ -13,7 +13,7 @@ Deno.serve(async (request) => {
 
     const { data: release, error } = await adminDb.from("tm_app_releases")
       .select("version_name,version_code,release_notes,minimum_supported_version,mandatory,storage_path,sha256,size_bytes")
-      .eq("published", true).eq("release_channel", channel)
+      .eq("published", true).eq("release_channel", channel).like("storage_path", "%.apk")
       .order("version_code", { ascending: false }).limit(1).maybeSingle();
     if (error) return safeError(error, "UPDATE_LOOKUP_FAILED", 500, "Update information is temporarily unavailable.");
     if (!release) return respond({ updateAvailable: false, channel });
