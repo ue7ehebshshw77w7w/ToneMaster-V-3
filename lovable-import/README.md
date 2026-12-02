@@ -37,6 +37,9 @@ This folder prepares the database-backed ToneMaster V3 services for the Lovable 
 - PAYPAL_CLIENT_ID
 - PAYPAL_CLIENT_SECRET
 - PAYPAL_WEBHOOK_ID
+- PAYPAL_ENV (sandbox until verified live launch)
+- APP_ORIGIN
+- SUPABASE_ANON_KEY (public key, used by server-side user-token validation)
 - TONEMASTER_ED25519_PRIVATE_KEY (must match the public key in NativeLicenceManager.kt)
 - SUPABASE_URL
 - SUPABASE_SERVICE_ROLE_KEY
