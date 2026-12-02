@@ -63,10 +63,12 @@ object NativeEngine {
     fun noteOn(note: Int, velocity: Int = 100) { if (loaded) nativeNoteOn(note, velocity); NativeMidiRecorder.noteOn(note, velocity) }
     fun noteOff(note: Int) { if (loaded) nativeNoteOff(note); NativeMidiRecorder.noteOff(note) }
     fun noteOnChannel(note: Int, velocity: Int, channel: Int) {
-        if (loaded && channel in 0..15) nativeNoteOnChannel(note, velocity, channel); if (channel == 0) NativeMidiRecorder.noteOn(note, velocity)
+        if (loaded && channel in 0..15) nativeNoteOnChannel(note, velocity, channel)
+        if (channel in 0..15) NativeMidiRecorder.noteOn(note, velocity, channel)
     }
     fun noteOffChannel(note: Int, channel: Int) {
-        if (loaded && channel in 0..15) nativeNoteOffChannel(note, channel); if (channel == 0) NativeMidiRecorder.noteOff(note)
+        if (loaded && channel in 0..15) nativeNoteOffChannel(note, channel)
+        if (channel in 0..15) NativeMidiRecorder.noteOff(note, channel)
     }
     fun setSustainChannel(channel: Int, enabled: Boolean) {
         if (loaded && channel in 0..15) nativeSetSustainChannel(channel, enabled)
