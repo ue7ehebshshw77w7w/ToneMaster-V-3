@@ -406,6 +406,23 @@ class MainActivity : ComponentActivity() {
                                         Text("PITCH BEND  ${pitchBend.roundToInt()} semitones", color = Color.White, fontSize = 11.sp)
                                         Slider(value = pitchBend, onValueChange = { pitchBend = it; NativeEngine.setPerformanceControls(it, modulation) }, valueRange = -12f..12f)
                                         Button(onClick = { pitchBend = 0f; modulation = 0f; NativeEngine.setPerformanceControls(0f, 0f) }) { Text("RESET PERFORMANCE CONTROLS") }
+                                        OutlinedButton(
+                                            onClick = {
+                                                for (channel in 0..15) {
+                                                    NativeEngine.setSustainChannel(channel, false)
+                                                    for (note in 0..127) NativeEngine.noteOffChannel(note, channel)
+                                                }
+                                                NativeEngine.setSustain(false)
+                                                pitchBend = 0f
+                                                modulation = 0f
+                                                NativeEngine.setPerformanceControls(0f, 0f)
+                                                NativeEngine.setLoopPlaying(false)
+                                                loopPlaying = false
+                                                status = "ALL NOTES OFF • PERFORMANCE CLEARED"
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFFA04D))
+                                        ) { Text("PANIC • ALL NOTES OFF") }
                                     }
                                 }
                                 Text("USB MIDI input is started automatically when the audio engine is ready.", color = Color(0xFF8796AC), fontSize = 10.sp)
