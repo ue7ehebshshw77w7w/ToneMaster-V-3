@@ -93,13 +93,16 @@ public:
                 if (voice.envelope > 0.0001f) {
                     if (voice.usesSample) {
                         if (voice.sample && !voice.sample->data.empty()) {
-                        const auto& data = voice.sample->data;
-                        const size_t index = static_cast<size_t>(voice.samplePosition);
-                        if (index + 1 < data.size()) {
-                            const float frac = static_cast<float>(voice.samplePosition - static_cast<double>(index));
-                            const float a = data[index], b = data[index + 1];
-                            mixed += (a + (b - a) * frac) * voice.envelope;
-                            voice.samplePosition += (static_cast<double>(voice.sample->sampleRate) / sr) * voice.sampleStep;
+                            const auto& data = voice.sample->data;
+                            const size_t index = static_cast<size_t>(voice.samplePosition);
+                            if (index + 1 < data.size()) {
+                                const float frac = static_cast<float>(voice.samplePosition - static_cast<double>(index));
+                                const float a = data[index], b = data[index + 1];
+                                mixed += (a + (b - a) * frac) * voice.envelope;
+                                voice.samplePosition += (static_cast<double>(voice.sample->sampleRate) / sr) * voice.sampleStep;
+                            } else {
+                                voice.sample = nullptr;
+                            }
                         } else {
                             voice.sample = nullptr;
                         }
