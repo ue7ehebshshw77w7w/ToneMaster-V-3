@@ -17,6 +17,7 @@ constexpr float kTwoPi = 6.28318530718f;
 struct Sample { int sampleRate = 44100; int rootMidi = 60; std::vector<float> data; };
 std::array<std::atomic<const Sample*>, 128> gSampleLookup{};
 std::array<std::atomic<const Sample*>, 20> gPadLookup{};
+std::atomic<const Sample*> gLoopLookup{nullptr};
 std::mutex gSampleMutex;
 std::vector<std::unique_ptr<Sample>> gOwnedSamples;
 std::atomic<float> gVibratoDepth{0.0f};
@@ -81,7 +82,7 @@ struct Voice {
     float phase = 0.0f;
     float envelope = 0.0f;
 };
-enum class CommandType : int { NoteOn = 1, NoteOff = 2, PadTrigger = 3 };
+enum class CommandType : int { NoteOn = 1, NoteOff = 2, PadTrigger = 3, LoopStart = 4, LoopStop = 5 };
 struct AudioCommand { CommandType type; int midi; int velocity; };
 class CommandQueue {
     static constexpr size_t kCapacity = 256;
@@ -127,6 +128,9 @@ public:
     float modulationPhase = 0.0f;
     struct PadVoice { const Sample* sample = nullptr; double position = 0.0; bool playing = false; };
     std::array<PadVoice, 20> pads{};
+    const Sample* loopSample = nullptr;
+    double loopPosition = 0.0;
+    bool loopPlaying = false;
 
     void startVoice(int midi, int velocity) {
         Voice* selected = nullptr;
@@ -159,6 +163,8 @@ public:
             if (command.type == CommandType::NoteOn) startVoice(command.midi, command.velocity);
             else if (command.type == CommandType::NoteOff) releaseVoice(command.midi);
             else if (command.type == CommandType::PadTrigger && command.midi >= 0 && command.midi < 20) { auto& pad = pads[command.midi]; pad.sample = gPadLookup[command.midi].load(std::memory_order_acquire); pad.position = 0.0; pad.playing = pad.sample != nullptr; }
+            else if (command.type == CommandType::LoopStart) { loopSample = gLoopLookup.load(std::memory_order_acquire); loopPosition = 0.0; loopPlaying = loopSample != nullptr; }
+            else if (command.type == CommandType::LoopStop) { loopPlaying = false; loopPosition = 0.0; }
         }
     }
 
@@ -219,6 +225,13 @@ public:
                     else { pad.playing = false; pad.sample = nullptr; }
                 }
             }
+            if (loopPlaying && loopSample && !loopSample->data.empty()) {
+                const auto& loopData = loopSample->data;
+                const size_t li = static_cast<size_t>(loopPosition);
+                if (li < loopData.size()) mixed += loopData[li] * 0.65f;
+                loopPosition += static_cast<double>(loopSample->sampleRate) / sr;
+                if (loopPosition >= static_cast<double>(loopData.size())) loopPosition = std::fmod(loopPosition, static_cast<double>(loopData.size()));
+            }
             const float tremoloGain = 1.0f - (tremolo * 0.5f) * (0.5f + 0.5f * lfo);
             mixed *= (0.22f / std::sqrt(static_cast<float>(kVoiceCount))) * master * tremoloGain;
             mixed = std::clamp(mixed, -0.85f, 0.85f);
@@ -236,6 +249,7 @@ public:
         commands.push({CommandType::NoteOff, midi, 0});
     }
     void triggerPad(int pad) { if (pad >= 0 && pad < 20) commands.push({CommandType::PadTrigger, pad, 127}); }
+    void setLoopPlaying(bool playing) { commands.push({playing ? CommandType::LoopStart : CommandType::LoopStop, 0, 0}); }
 };
 
 std::shared_ptr<oboe::AudioStream> stream;
@@ -268,6 +282,24 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEn
     { std::lock_guard<std::mutex> lock(gSampleMutex); gOwnedSamples.push_back(std::move(sample)); }
     gSampleLookup[midi].store(raw, std::memory_order_release);
     return JNI_TRUE;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeLoadLoop(JNIEnv* env, jobject, jstring path) {
+    if (!path) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(path, nullptr);
+    if (!chars) return JNI_FALSE;
+    auto sample = readPcm16Wav(chars);
+    env->ReleaseStringUTFChars(path, chars);
+    if (!sample) return JNI_FALSE;
+    const Sample* raw = sample.get();
+    { std::lock_guard<std::mutex> lock(gSampleMutex); gOwnedSamples.push_back(std::move(sample)); }
+    gLoopLookup.store(raw, std::memory_order_release);
+    return JNI_TRUE;
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeSetLoopPlaying(JNIEnv*, jobject, jboolean playing) {
+    if (!startEngine()) return;
+    std::shared_ptr<ToneCallback> target;
+    { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
+    if (target) target->setLoopPlaying(playing == JNI_TRUE);
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeLoadPad(JNIEnv* env, jobject, jint pad, jstring path) {
     if (pad < 0 || pad >= 20 || !path) return JNI_FALSE;
