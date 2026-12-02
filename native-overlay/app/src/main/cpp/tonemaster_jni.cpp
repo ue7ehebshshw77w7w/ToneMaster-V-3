@@ -146,7 +146,7 @@ struct Voice {
     float phase = 0.0f;
     float envelope = 0.0f;
 };
-enum class CommandType : int { NoteOn = 1, NoteOff = 2, PadTrigger = 3, LoopStart = 4, LoopStop = 5, Sustain = 6 };
+enum class CommandType : int { NoteOn = 1, NoteOff = 2, PadTrigger = 3, LoopStart = 4, LoopStop = 5, Sustain = 6, PadTriggerQuantized = 7 };
 struct AudioCommand { CommandType type; int midi; int velocity; int channel = 0; };
 class CommandQueue {
     static constexpr size_t kCapacity = 256;
@@ -192,6 +192,9 @@ public:
     float modulationPhase = 0.0f;
     struct PadVoice { const Sample* sample = nullptr; double position = 0.0; bool playing = false; };
     std::array<PadVoice, 20> pads{};
+    std::array<uint64_t, 20> scheduledPadFrames{};
+    std::array<bool, 20> scheduledPadActive{};
+    uint64_t audioFrameClock = 0;
     const Sample* loopSample = nullptr;
     double loopPosition = 0.0;
     bool loopPlaying = false;
@@ -290,13 +293,19 @@ public:
     void setSustainAll(bool enabled) {
         for (int channel = 0; channel < 16; ++channel) setSustain(channel, enabled);
     }
-    void drainCommands() {
+    void drainCommands(float sampleRate) {
         AudioCommand command{};
         while (commands.pop(command)) {
             if (command.type == CommandType::NoteOn) startVoice(command.midi, command.velocity, command.channel);
             else if (command.type == CommandType::NoteOff) releaseVoice(command.midi, command.channel);
             else if (command.type == CommandType::Sustain) applySustain(command.channel, command.velocity != 0);
             else if (command.type == CommandType::PadTrigger && command.midi >= 0 && command.midi < 20) { auto& pad = pads[command.midi]; pad.sample = gPadLookup[command.midi].load(std::memory_order_acquire); pad.position = 0.0; pad.playing = pad.sample != nullptr; }
+            else if (command.type == CommandType::PadTriggerQuantized && command.midi >= 0 && command.midi < 20) {
+                const int bpm = std::clamp(command.velocity, 40, 240);
+                const uint64_t framesPerBeat = static_cast<uint64_t>(std::max(1.0, static_cast<double>(sampleRate) * 60.0 / bpm));
+                scheduledPadFrames[command.midi] = ((audioFrameClock / framesPerBeat) + 1u) * framesPerBeat;
+                scheduledPadActive[command.midi] = true;
+            }
             else if (command.type == CommandType::LoopStart) { loopSample = gLoopLookup.load(std::memory_order_acquire); loopPosition = 0.0; loopPlaying = loopSample != nullptr; }
             else if (command.type == CommandType::LoopStop) { loopPlaying = false; loopPosition = 0.0; }
         }
@@ -310,8 +319,17 @@ public:
         const double bendRatio = std::pow(2.0, static_cast<double>(pitchBend) / 12.0);
         const float tremolo = gTremoloDepth.load(std::memory_order_relaxed);
         const float master = gMasterLevel.load(std::memory_order_relaxed);
-        drainCommands();
+        drainCommands(sr);
         for (int32_t i = 0; i < frames; ++i) {
+            for (int padIndex = 0; padIndex < 20; ++padIndex) {
+                if (scheduledPadActive[padIndex] && audioFrameClock >= scheduledPadFrames[padIndex]) {
+                    auto& scheduledPad = pads[padIndex];
+                    scheduledPad.sample = gPadLookup[padIndex].load(std::memory_order_acquire);
+                    scheduledPad.position = 0.0;
+                    scheduledPad.playing = scheduledPad.sample != nullptr;
+                    scheduledPadActive[padIndex] = false;
+                }
+            }
             const float lfo = std::sin(modulationPhase);
             modulationPhase += kTwoPi * 5.0f / sr;
             if (modulationPhase >= kTwoPi) modulationPhase -= kTwoPi;
@@ -370,6 +388,7 @@ public:
             mixed *= (0.22f / std::sqrt(static_cast<float>(kVoiceCount))) * master * tremoloGain;
             mixed = std::clamp(mixed, -0.85f, 0.85f);
             out[i * 2] = mixed; out[i * 2 + 1] = mixed;
+            ++audioFrameClock;
         }
         return oboe::DataCallbackResult::Continue;
     }
@@ -383,6 +402,7 @@ public:
         commands.push({CommandType::NoteOff, midi, 0, channel});
     }
     void triggerPad(int pad) { if (pad >= 0 && pad < 20) commands.push({CommandType::PadTrigger, pad, 127}); }
+    void triggerPadQuantized(int pad, int bpm) { if (pad >= 0 && pad < 20 && bpm >= 40 && bpm <= 240) commands.push({CommandType::PadTriggerQuantized, pad, bpm}); }
     void setLoopPlaying(bool playing) { commands.push({playing ? CommandType::LoopStart : CommandType::LoopStop, 0, 0}); }
 };
 
@@ -498,6 +518,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine
     std::shared_ptr<ToneCallback> target;
     { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
     if (target) target->triggerPad(pad);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeTriggerPadQuantized(JNIEnv*, jobject, jint pad, jint bpm) {
+    if (!startEngine()) return;
+    std::shared_ptr<ToneCallback> target;
+    { std::lock_guard<std::mutex> lock(streamMutex); target = callback; }
+    if (target) target->triggerPadQuantized(pad, bpm);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_gininda_tonemaster_audio_NativeEngine_nativeNoteOn(JNIEnv*, jobject, jint midi, jint vel) {
     if (!startEngine()) return;
