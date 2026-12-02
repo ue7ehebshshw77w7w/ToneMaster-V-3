@@ -28,7 +28,7 @@ object NativeBeatImporter {
     }
 
     fun installedLoops(context: Context, bankId: String): List<File> {
-        if (bankId.isBlank() || bankId.contains('/') || bankId.contains('\\\\') || bankId.startsWith(".")) return emptyList()
+        if (bankId.isBlank() || bankId.contains('/') || bankId.contains('\\') || bankId.startsWith(".")) return emptyList()
         val root = File(context.filesDir, "beats").canonicalFile
         val directory = File(root, bankId).canonicalFile
         if (directory.parentFile != root || !directory.isDirectory) return emptyList()
