@@ -5,6 +5,7 @@ This folder prepares the database-backed ToneMaster V3 services for the Lovable 
 ## Files
 - supabase/migrations/202612020001_tonemaster_core.sql: profiles, devices, product, PayPal payment records, signed licences, instrument/beat pack catalogue, entitlements, download events, announcements, support tickets, audit log and RLS.
 - supabase/migrations/202612020002_storage_and_releases.sql: private storage bucket and APK/AAB release metadata.
+- supabase/migrations/202612020003_api_grants.sql: explicit PostgREST grants for the public/authenticated client roles.
 - LOVABLE_BUILD_PROMPT.md: full implementation brief for Lovable's customer portal, owner/admin portal, Supabase Edge Functions and Android integration contract.
 
 ## Important production boundaries
