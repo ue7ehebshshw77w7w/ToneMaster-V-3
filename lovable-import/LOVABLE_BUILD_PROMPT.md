@@ -55,7 +55,7 @@ Implement Supabase Edge Functions (or equivalent Lovable server functions), with
 6. check-app-update: return latest published release for requested channel and current version code; never expose permanent storage URL.
 7. admin-pack-upload / admin-release-upload: verify admin role server-side, validate size/type/hash/manifest, store privately, and write metadata.
 8. admin-licence-action: verify admin role; issue/revoke/rebind only with audit entries and clear business rules.
-9. support-reply and publish-announcement: admin-only.
+9. create-support-ticket: authenticated customer function that creates an open ticket for the caller only. support-reply and publish-announcement remain admin-only.
 
 ## Database/security requirements
 - Use provided migration schema as source of truth. If adding columns/tables, add a new migration under supabase/migrations/ and document it.
