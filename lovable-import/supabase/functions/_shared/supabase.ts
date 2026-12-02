@@ -1,4 +1,4 @@
-import { createClient, User } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { createClient, type User } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const url = Deno.env.get("SUPABASE_URL") ?? "";
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
