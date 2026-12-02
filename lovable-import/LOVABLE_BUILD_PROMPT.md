@@ -86,3 +86,6 @@ The native app will later be configured with Lovable/Supabase project URL and an
 - Edit profile: PATCH update-profile. Show validation errors and success only after the server confirms the update.
 - Device management: GET/POST manage-devices. Clearly explain that deactivating a device revokes its active device-bound licence; the old device must reconnect to learn about revocation. Require a confirmation dialog before deactivation.
 - Support conversation: show ticket messages in chronological order and allow a customer reply using customer-support-reply. Closed tickets are read-only; create a new ticket for a new issue.
+
+## Payment receipt screen
+- Add a customer receipt history screen backed by GET customer-receipts. Show receipt number, product, amount/currency, payment date and provider reference where present. Label these as payment receipts, not tax invoices. Do not fabricate a receipt for pending, failed or refunded payments.
