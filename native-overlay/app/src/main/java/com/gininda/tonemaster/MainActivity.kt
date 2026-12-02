@@ -105,9 +105,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val padPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-                    if (uris.isNotEmpty()) {
+                    val availableSlots = (20 - padFiles.size).coerceAtLeast(0)
+                    val selectedUris = uris.take(availableSlots)
+                    if (selectedUris.isNotEmpty()) {
                         Thread {
-                            val imported = uris.mapNotNull { uri -> try { copyPadSample(uri) } catch (_: Exception) { null } }
+                            val imported = selectedUris.mapNotNull { uri -> try { copyPadSample(uri) } catch (_: Exception) { null } }
                             runOnUiThread {
                                 imported.forEach { file ->
                                     val soundId = padSoundPool?.load(file.absolutePath, 1) ?: 0
