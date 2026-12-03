@@ -101,6 +101,17 @@ object NativeLibraryInstaller {
                 onProgress(Progress("Installed $title", 8 + done * 78 / owned.size.coerceAtLeast(1)))
             }
             onProgress(Progress("Finalising secure offline library…", 94))
+            // Encrypt every staged beat WAV before replacing the current installed library.
+            val stagedBeatRoot = File(staging, "beats")
+            if (stagedBeatRoot.isDirectory) {
+                stagedBeatRoot.walkTopDown().filter { it.isFile && it.extension.equals("wav", true) }.toList().forEach { wav ->
+                    val encrypted = File(wav.parentFile, "${wav.nameWithoutExtension}.tmenc")
+                    if (!NativeSecureStorage.encryptFile(wav, encrypted) || !wav.delete()) {
+                        encrypted.delete()
+                        throw IllegalStateException("Could not protect an offline beat sample")
+                    }
+                }
+            }
             if (root.exists()) root.deleteRecursively()
             if (!staging.renameTo(root)) throw IllegalStateException("Could not finish saving the library")
             // Publish staged beats only after the verified pack set has committed.

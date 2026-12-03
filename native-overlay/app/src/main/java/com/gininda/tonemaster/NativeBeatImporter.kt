@@ -17,7 +17,7 @@ object NativeBeatImporter {
         val root = File(context.filesDir, "beats")
         if (!root.isDirectory) return emptyList()
         return root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.map { dir ->
-            val wavs = dir.listFiles()?.filter { it.isFile && it.extension.equals("wav", true) }.orEmpty()
+            val wavs = dir.listFiles()?.filter { it.isFile && (it.name.endsWith(".tmenc", true) || it.extension.equals("wav", true)) }.orEmpty()
             BeatFolder(dir.name, wavs.size, wavs.sumOf { it.length() })
         }?.filter { it.loopCount > 0 }?.sortedBy { it.id.lowercase() } ?: emptyList()
     }
@@ -27,6 +27,27 @@ object NativeBeatImporter {
         val root = File(context.filesDir, "beats").canonicalFile
         val target = File(root, folderId).canonicalFile
         return target.parentFile == root && target.isDirectory && target.deleteRecursively()
+    }
+
+    /** Encrypt imported WAVs at rest. The returned file is safe to retain in app-private storage. */
+    fun storeEncrypted(context: Context, plaintext: File): File? {
+        if (!plaintext.isFile) return null
+        if (!isWave(plaintext)) { plaintext.delete(); return null }
+        val encrypted = File(plaintext.parentFile, "${plaintext.nameWithoutExtension}.tmenc")
+        if (!NativeSecureStorage.encryptFile(plaintext, encrypted)) { plaintext.delete(); return null }
+        if (!plaintext.delete()) {
+            encrypted.delete()
+            return null
+        }
+        return encrypted
+    }
+
+    /** Materialise a short-lived plaintext cache file only for the native engine's file loader. */
+    fun decryptForPlayback(context: Context, source: File): File? {
+        if (!source.isFile) return null
+        if (!source.name.endsWith(".tmenc", true)) return source // legacy migration path
+        val temporary = NativeSecureStorage.temporaryPlaintext(context, source)
+        return if (NativeSecureStorage.decryptToFile(source, temporary)) temporary else null
     }
 
     fun import(context: Context, uris: List<Uri>): Result {
@@ -56,7 +77,7 @@ object NativeBeatImporter {
                                     if (!entry.isDirectory && entry.name.endsWith(".wav", true)) {
                                         val base = entry.name.substringAfterLast('/').substringAfterLast('\\')
                                         val loopNo = Regex("^(\\d+)").find(base)?.groupValues?.get(1)?.toIntOrNull()
-                                        if (loopNo != null && loopNo in 1..15) {
+                                        if (loopNo != null && loopNo in 1..20) {
                                             val folderName = entry.name.substringBeforeLast('/', "Loops").substringAfterLast('/')
                                                 .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                             val dir = File(root, folderName).apply { mkdirs() }
@@ -70,7 +91,10 @@ object NativeBeatImporter {
                                                     out.write(buf, 0, n)
                                                 }
                                             }
-                                            if (isWave(dest)) output += dest else { dest.delete(); rejected++ }
+                                            if (isWave(dest)) {
+                                                val encrypted = storeEncrypted(context, dest)
+                                                if (encrypted != null) output += encrypted else rejected++
+                                            } else { dest.delete(); rejected++ }
                                         } else rejected++
                                     }
                                 } finally { zip.closeEntry() }
@@ -88,7 +112,10 @@ object NativeBeatImporter {
                                 out.write(buffer, 0, n)
                             }
                         }
-                        if (isWave(dest)) output += dest else { dest.delete(); rejected++ }
+                        if (isWave(dest)) {
+                            val encrypted = storeEncrypted(context, dest)
+                            if (encrypted != null) output += encrypted else rejected++
+                        } else { dest.delete(); rejected++ }
                     } else rejected++
                 }
             } catch (_: Exception) { rejected++ }
