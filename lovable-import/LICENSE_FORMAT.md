@@ -4,11 +4,12 @@ The native Android verifier is NativeLicenceManager.kt. The backend issuer must 
 
 ## Payload
 UTF-8 JSON bytes, with fields in this order:
-{"product":"ToneMaster","device":"TM-....","customer":"Customer Display Name"}
+{"product":"ToneMaster","device":"TM-....","customer":"Customer Display Name","tier":"standard|pro"}
 
 - product must be exactly ToneMaster.
 - device must exactly match the device ID shown in the Android LICENCE page.
 - customer is a display label only. Do not put email, phone, address, or other personal data in the signed payload.
+- tier is either `standard` or `pro` and is signed as part of the payload; older payloads without tier default to `standard`.
 - Keep the payload compact; do not pretty-print or append a newline before signing.
 
 ## Signature and wire format
