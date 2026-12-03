@@ -126,11 +126,27 @@ object BundledBeatInstaller {
             File(staging, "collections.txt").writeText(manifest.toString())
             File(staging, ".complete").writeText("$totalPads built-in beat loops")
 
-            (1..MAX_BUILT_IN_PADS).forEach { pad ->
+            val previousCount = marker.takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull()
+                ?: if (File(root, ".bundled-e500-beats-v1").isFile) 16 else 0
+
+            val stagedCollections = File(staging, "collections")
+            val installedCollections = File(root, "collections")
+            if (installedCollections.exists() && !installedCollections.deleteRecursively()) {
+                error("Cannot replace installed beat collections")
+            }
+            stagedCollections.copyRecursively(installedCollections, overwrite = true)
+
+            (1..totalPads).forEach { pad ->
                 val destination = File(root, padName(pad))
                 if (destination.exists() && !destination.delete()) error("Cannot replace old built-in pad")
                 val staged = File(staging, padName(pad))
-                if (staged.isFile && !staged.renameTo(destination)) error("Cannot install built-in beat pad $pad")
+                if (!staged.isFile || !staged.renameTo(destination)) error("Cannot install built-in beat pad $pad")
+            }
+            if (previousCount > totalPads) {
+                (totalPads + 1..previousCount).forEach { pad ->
+                    val stale = File(root, padName(pad))
+                    if (stale.exists() && !stale.delete()) error("Cannot remove stale built-in pad $pad")
+                }
             }
             File(root, "collections.txt").writeText(manifest.toString())
             marker.writeText(totalPads.toString())
