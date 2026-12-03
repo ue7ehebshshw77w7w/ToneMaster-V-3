@@ -15,7 +15,7 @@ object NativeLicenceManager {
     private const val PUBLIC_KEY = "_1vgYHTvzTMJ0TAD5-djhTU97YJNDoe-TwqsNPXePuY"
     private val alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
-    data class State(val active: Boolean, val message: String, val customer: String = "")
+    data class State(val active: Boolean, val message: String, val customer: String = "", val tier: String = "standard")
 
     fun deviceId(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -65,7 +65,7 @@ object NativeLicenceManager {
             verifier.update(payloadBytes)
             if (!verifier.verify(signatureBytes)) return State(false, "Licence signature is not valid.")
             if (persist) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(LICENCE_KEY, code).apply()
-            State(true, "Activated", payload.optString("customer"))
+            State(true, "Activated", payload.optString("customer"), payload.optString("tier", "standard"))
         } catch (_: Exception) {
             State(false, "This Android version could not verify the Ed25519 licence. Update Android or contact Gininda Music.")
         }
