@@ -21,6 +21,7 @@ fun NativeLicencePage(context: Context, onStatus: (String) -> Unit) {
         Text("TONEMASTER LICENCE", color = Color.White, fontSize = 18.sp)
         Text(if (state.active) "ACTIVATED" else "NOT ACTIVATED", color = if (state.active) Color(0xFF65D6A5) else Color(0xFFFFA04D), fontSize = 12.sp)
         Text(state.message, color = Color(0xFFB8C5D8), fontSize = 11.sp)
+        if (state.active) Text("LICENCE TIER: ${state.tier.uppercase()}", color = Color(0xFFFFA04D), fontSize = 12.sp)
         Text("DEVICE ID", color = Color(0xFFFFA04D), fontSize = 10.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(deviceId, color = Color.White, modifier = Modifier.weight(1f))
@@ -48,6 +49,6 @@ fun NativeLicencePage(context: Context, onStatus: (String) -> Unit) {
                 onStatus("LICENCE DEACTIVATED")
             }) { Text("DEACTIVATE") }
         }
-        Text("ToneMaster licence price: R400. Licences are tied to this device ID.", color = Color(0xFF9AA9BE), fontSize = 10.sp)
+        Text("Standard lifetime licence: R400  •  Pro lifetime licence: R600. Licences are tied to this device ID.", color = Color(0xFF9AA9BE), fontSize = 10.sp)
     }
 }
