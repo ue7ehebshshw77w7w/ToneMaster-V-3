@@ -35,9 +35,8 @@ object BundledBeatInstaller {
             if (!root.exists() && !root.mkdirs()) return false
             staging.deleteRecursively()
             if (!staging.mkdirs()) return false
-            var padNumber = 0
             var totalBytes = 0L
-            archives.forEach { archive ->
+            archives.forEachIndexed { archiveIndex, archive ->
                 context.assets.open("beats/$archive").use { asset ->
                     ZipInputStream(BufferedInputStream(asset)).use { zip ->
                         var entries = 0
@@ -51,9 +50,8 @@ object BundledBeatInstaller {
                                     val loopNumber = Regex("loop(\\d+)", RegexOption.IGNORE_CASE)
                                         .find(base)?.groupValues?.get(1)?.toIntOrNull()
                                     if (loopNumber == null || loopNumber !in 1..6) error("Invalid built-in loop filename")
-                                    padNumber++
-                                    if (padNumber > EXPECTED_LOOPS) error("Too many built-in beat loops")
-                                    val outFile = File(staging, "pad_${padNumber.toString().padStart(2, '0')}.wav")
+                                    val outFile = File(staging, "source_${archiveIndex}_loop_${loopNumber}.wav")
+                                    if (outFile.exists()) error("Duplicate built-in loop number")
                                     var copied = 0L
                                     FileOutputStream(outFile).use { output ->
                                         val buffer = ByteArray(32 * 1024)
@@ -76,6 +74,16 @@ object BundledBeatInstaller {
                             } finally { zip.closeEntry() }
                         }
                     }
+                }
+            }
+            var padNumber = 0
+            archives.forEachIndexed { archiveIndex, _ ->
+                val loopLimit = if (archiveIndex == 2) 4 else 6
+                (1..loopLimit).forEach { loopNumber ->
+                    padNumber++
+                    val source = File(staging, "source_${archiveIndex}_loop_${loopNumber}.wav")
+                    val destination = File(staging, "pad_${padNumber.toString().padStart(2, '0')}.wav")
+                    if (!source.isFile || !source.renameTo(destination)) error("Missing built-in loop $loopNumber in archive $archiveIndex")
                 }
             }
             if (padNumber != EXPECTED_LOOPS) error("Expected 16 built-in beat loops, found $padNumber")
