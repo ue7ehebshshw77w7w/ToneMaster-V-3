@@ -90,7 +90,8 @@ object NativeLibraryInstaller {
                     val stagedTone = File(staging, "instrument_staging/$id")
                     stagedTone.parentFile?.mkdirs()
                     if (stagedTone.exists()) stagedTone.deleteRecursively()
-                    if (!destination.copyRecursively(stagedTone, overwrite = true).exists()) {
+                    destination.copyRecursively(stagedTone, overwrite = true)
+                    if (!stagedTone.isDirectory) {
                         throw IllegalStateException("Could not stage instrument pack $title")
                     }
                     stagedInstrumentIds += id

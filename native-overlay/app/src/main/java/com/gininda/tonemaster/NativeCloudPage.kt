@@ -60,7 +60,7 @@ internal object TmSession {
  fun clear(ctx:Context){ctx.getSharedPreferences(PREF,0).edit().clear().apply()}
 }
 
-private data class TmHttp(val ok:Boolean,val status:Int,val json:JSONObject,val error:String)
+internal data class TmHttp(val ok:Boolean,val status:Int,val json:JSONObject,val error:String)
 internal object TmApi {
  fun call(path:String,method:String="GET",body:JSONObject?=null,token:String?=null):TmHttp {
   var conn:HttpURLConnection?=null

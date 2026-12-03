@@ -46,8 +46,8 @@ object BundledBeatInstaller {
                             if (entries > MAX_ENTRIES) error("Beat archive contains too many entries")
                             try {
                                 if (!entry.isDirectory && entry.name.endsWith(".wav", true)) {
-                                    val base = entry.name.substringAfterLast('/').substringAfterLast('\\')
-                                    val loopNumber = Regex("loop(\\d+)", RegexOption.IGNORE_CASE)
+                                    val base = entry.name.substringAfterLast('/')
+                                    val loopNumber = Regex("loop([0-9]+)", RegexOption.IGNORE_CASE)
                                         .find(base)?.groupValues?.get(1)?.toIntOrNull()
                                     if (loopNumber == null || loopNumber !in 1..6) error("Invalid built-in loop filename")
                                     val outFile = File(staging, "source_${archiveIndex}_loop_${loopNumber}.wav")
