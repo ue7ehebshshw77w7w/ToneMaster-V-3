@@ -76,5 +76,5 @@ object NativeLicenceManager {
     }
 
     fun requestText(context: Context): String =
-        "ToneMaster licence request\nProduct: ToneMaster by Gininda Music (R400)\nDevice ID: ${deviceId(context)}"
+        "ToneMaster licence request\nProduct: ToneMaster by Gininda Music; Standard R400 / Pro R600\nDevice ID: ${deviceId(context)}"
 }
