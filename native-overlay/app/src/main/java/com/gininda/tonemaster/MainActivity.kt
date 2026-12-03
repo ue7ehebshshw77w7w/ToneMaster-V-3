@@ -475,6 +475,7 @@ class MainActivity : ComponentActivity() {
             val bundledE500Ready = started && BundledE500Installer.ensureInstalled(this)
             val loaded = if (started) NativePackImporter.loadInstalled(this) else 0
             InstrumentLayerSettings.restore(this)
+            val bundledBeatsInstalled = started && BundledBeatInstaller.ensureInstalled(this)
             val beatsDirectory = File(filesDir, "beats")
             val restoredPads = if (started && beatsDirectory.isDirectory) (0 until 20).filter { pad ->
                 val padFile = File(beatsDirectory, "pad_${(pad + 1).toString().padStart(2, '0')}.wav")
@@ -487,7 +488,7 @@ class MainActivity : ComponentActivity() {
                 loopLoadedState.value = restoredLoop
                 if (started) midiInput = AndroidMidiInput(this).also { it.start() }
                 statusState.value = if (!started) "AUDIO ENGINE UNAVAILABLE" else
-                    if (bundledE500Ready && loaded > 0) "AUDIO READY • E500 • $loaded SAMPLES" else "AUDIO READY • $loaded SAMPLES"
+                    if (bundledBeatsInstalled) "AUDIO READY • BUILT-IN BEATS • ${restoredPads.size} PADS • $loaded SAMPLES" else if (bundledE500Ready && loaded > 0) "AUDIO READY • E500 • $loaded SAMPLES" else "AUDIO READY • $loaded SAMPLES"
             }
         }
     }
