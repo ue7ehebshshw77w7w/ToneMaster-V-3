@@ -101,10 +101,8 @@ object NativeLibraryInstaller {
                 onProgress(Progress("Installed $title", 8 + done * 78 / owned.size.coerceAtLeast(1)))
             }
             onProgress(Progress("Finalising secure offline library…", 94))
-            if (root.exists()) root.deleteRecursively()
-            if (!staging.renameTo(root)) throw IllegalStateException("Could not finish saving the library")
-            // Encrypt every staged beat WAV before it is published to persistent device storage.
-            val stagedBeatRoot = File(root, "beats")
+            // Encrypt every staged beat WAV before replacing the current installed library.
+            val stagedBeatRoot = File(staging, "beats")
             if (stagedBeatRoot.isDirectory) {
                 stagedBeatRoot.walkTopDown().filter { it.isFile && it.extension.equals("wav", true) }.toList().forEach { wav ->
                     val encrypted = File(wav.parentFile, "${wav.nameWithoutExtension}.tmenc")
@@ -114,6 +112,8 @@ object NativeLibraryInstaller {
                     }
                 }
             }
+            if (root.exists()) root.deleteRecursively()
+            if (!staging.renameTo(root)) throw IllegalStateException("Could not finish saving the library")
             // Publish staged beats only after the verified pack set has committed.
             val committedBeats = File(root, "beats")
             if (committedBeats.isDirectory) {
