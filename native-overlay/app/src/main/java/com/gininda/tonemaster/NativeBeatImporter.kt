@@ -31,7 +31,8 @@ object NativeBeatImporter {
 
     /** Encrypt imported WAVs at rest. The returned file is safe to retain in app-private storage. */
     fun storeEncrypted(context: Context, plaintext: File): File? {
-        if (!plaintext.isFile || !isWave(plaintext)) return null
+        if (!plaintext.isFile) return null
+        if (!isWave(plaintext)) { plaintext.delete(); return null }
         val encrypted = File(plaintext.parentFile, "${plaintext.nameWithoutExtension}.tmenc")
         if (!NativeSecureStorage.encryptFile(plaintext, encrypted)) return null
         if (!plaintext.delete()) {
