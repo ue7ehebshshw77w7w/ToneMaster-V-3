@@ -106,12 +106,17 @@ class MainActivity : ComponentActivity() {
                         status = "Loading beat pad ${pad + 1}…"
                         ioExecutor.execute {
                             val target = File(File(filesDir, "beats").apply { mkdirs() }, "pad_${(pad + 1).toString().padStart(2, '0')}.wav")
+                            var playbackFile: File? = null
                             val copied = try {
                                 contentResolver.openInputStream(uri)?.use { input ->
                                     FileOutputStream(target).use { output -> input.copyTo(output) }
                                 }
-                                NativeEngine.loadPad(pad, target.absolutePath)
-                            } catch (_: Exception) { false }
+                                val encrypted = NativeBeatImporter.storeEncrypted(this@MainActivity, target)
+                                playbackFile = encrypted?.let { NativeBeatImporter.decryptForPlayback(this@MainActivity, it) }
+                                playbackFile != null && NativeEngine.loadPad(pad, playbackFile!!.absolutePath)
+                            } catch (_: Exception) { false } finally {
+                                playbackFile?.takeIf { it.absolutePath.contains("/tm_sample_cache/") }?.delete()
+                            }
                             runOnUiThread {
                                 if (copied) { loadedPads = loadedPads + pad; status = "PAD ${pad + 1} READY" }
                                 else status = "Could not load WAV pad"
@@ -124,12 +129,17 @@ class MainActivity : ComponentActivity() {
                         status = "Loading beat loop…"
                         ioExecutor.execute {
                             val target = File(File(filesDir, "beats").apply { mkdirs() }, "main_loop.wav")
+                            var playbackFile: File? = null
                             val copied = try {
                                 contentResolver.openInputStream(uri)?.use { input ->
                                     FileOutputStream(target).use { output -> input.copyTo(output) }
                                 }
-                                NativeEngine.loadLoop(target.absolutePath)
-                            } catch (_: Exception) { false }
+                                val encrypted = NativeBeatImporter.storeEncrypted(this@MainActivity, target)
+                                playbackFile = encrypted?.let { NativeBeatImporter.decryptForPlayback(this@MainActivity, it) }
+                                playbackFile != null && NativeEngine.loadLoop(playbackFile!!.absolutePath)
+                            } catch (_: Exception) { false } finally {
+                                playbackFile?.takeIf { it.absolutePath.contains("/tm_sample_cache/") }?.delete()
+                            }
                             runOnUiThread {
                                 loopLoaded = copied
                                 status = if (copied) "BEAT LOOP READY" else "Could not load loop WAV"
@@ -477,11 +487,22 @@ class MainActivity : ComponentActivity() {
             InstrumentLayerSettings.restore(this)
             val beatsDirectory = File(filesDir, "beats")
             val restoredPads = if (started && beatsDirectory.isDirectory) (0 until 20).filter { pad ->
-                val padFile = File(beatsDirectory, "pad_${(pad + 1).toString().padStart(2, '0')}.wav")
-                padFile.isFile && padFile.length() > 44L && NativeEngine.loadPad(pad, padFile.absolutePath)
+                val encrypted = File(beatsDirectory, "pad_${(pad + 1).toString().padStart(2, '0')}.tmenc")
+                val legacy = File(beatsDirectory, "pad_${(pad + 1).toString().padStart(2, '0')}.wav")
+                val source = if (encrypted.isFile) encrypted else legacy
+                val playback = NativeBeatImporter.decryptForPlayback(this@MainActivity, source)
+                val loaded = playback != null && playback.isFile && playback.length() > 44L && NativeEngine.loadPad(pad, playback.absolutePath)
+                if (playback != null && playback != source && playback.absolutePath.contains("/tm_sample_cache/")) playback.delete()
+                if (loaded && source == legacy) NativeBeatImporter.storeEncrypted(this@MainActivity, legacy)
+                loaded
             }.toSet() else emptySet()
-            val savedLoop = File(beatsDirectory, "main_loop.wav")
-            val restoredLoop = started && savedLoop.isFile && savedLoop.length() > 44L && NativeEngine.loadLoop(savedLoop.absolutePath)
+            val encryptedLoop = File(beatsDirectory, "main_loop.tmenc")
+            val legacyLoop = File(beatsDirectory, "main_loop.wav")
+            val savedLoop = if (encryptedLoop.isFile) encryptedLoop else legacyLoop
+            val loopPlayback = if (started) NativeBeatImporter.decryptForPlayback(this@MainActivity, savedLoop) else null
+            val restoredLoop = loopPlayback != null && loopPlayback.isFile && loopPlayback.length() > 44L && NativeEngine.loadLoop(loopPlayback.absolutePath)
+            if (loopPlayback != null && loopPlayback != savedLoop && loopPlayback.absolutePath.contains("/tm_sample_cache/")) loopPlayback.delete()
+            if (restoredLoop && savedLoop == legacyLoop) NativeBeatImporter.storeEncrypted(this@MainActivity, legacyLoop)
             runOnUiThread {
                 loadedPadsState.value = restoredPads
                 loopLoadedState.value = restoredLoop
