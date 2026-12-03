@@ -155,20 +155,20 @@ class MainActivity : ComponentActivity() {
                             Text("TONEMASTER", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
                             Text("V3  •  OFFLINE MUSIC WORKSTATION", color = Color(0xFFFF9A45), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         }
-                        Surface(color = Color(0xFF102B35), shape = RoundedCornerShape(30.dp)) {
-                            Text(status, color = Color(0xFF8DE8D1), fontSize = 9.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), maxLines = 2)
+                        Surface(color = Color(0xFF151F30), shape = RoundedCornerShape(30.dp)) {
+                            Text(status, color = Color(0xFF9AA9BE), fontSize = 9.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), maxLines = 2)
                         }
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         listOf("KEYBOARD", "MIXER", "CONTROL", "BEATS", "SEQ", "STUDIO", "LIBRARY", "LICENCE", "ACCOUNT").forEach { item ->
                             Button(onClick = { page = if (!NativeLibraryInstaller.isInstalled(this@MainActivity) && item !in listOf("LIBRARY", "ACCOUNT")) "LIBRARY" else item }, shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = if (page == item) Color(0xFF176B9B) else Color(0xFF182337)),
+                                colors = ButtonDefaults.buttonColors(containerColor = if (page == item) Color(0xFFFFA04D) else Color(0xFF182337)),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
                                 Text(item, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        Text("MIDI • USB", color = Color(0xFF8DE8D1), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                        Text("MIDI • USB", color = Color(0xFF9AA9BE), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterVertically))
                     }
 
                     when (page) {
@@ -207,10 +207,10 @@ class MainActivity : ComponentActivity() {
                                         Button(onClick = {
                                             sustain = !sustain
                                             NativeEngine.setSustain(sustain)
-                                        }, colors = ButtonDefaults.buttonColors(containerColor = if (sustain) Color(0xFFB66A25) else Color(0xFF26364D))) {
+                                        }, colors = ButtonDefaults.buttonColors(containerColor = if (sustain) Color(0xFFFFA04D) else Color(0xFF26364D))) {
                                             Text(if (sustain) "SUSTAIN ON" else "SUSTAIN", fontSize = 10.sp)
                                         }
-                                        Text("Touch and hold keys to play", color = Color(0xFF8796AC), fontSize = 10.sp, modifier = Modifier.padding(start = 12.dp))
+                                        Text("Touch and hold keys to play", color = Color(0xFF9AA9BE), fontSize = 10.sp, modifier = Modifier.padding(start = 12.dp))
                                     }
                                 }
                                 Column(Modifier.width(190.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -274,11 +274,11 @@ class MainActivity : ComponentActivity() {
                                                 NativeEngine.setInstrumentGain(slot, value)
                                             }, onValueChangeFinished = { InstrumentLayerSettings.setSlotGain(this@MainActivity, slot, gains[slot]) }, modifier = Modifier.weight(1f))
                                             Text("${(gains[slot] * 100).roundToInt()}%", color = Color.White, fontSize = 10.sp)
-                                            Text("OWNER-MANAGED LIBRARY", color = Color(0xFF8DE8D1), fontSize = 8.sp)
+                                            Text("OWNER-MANAGED LIBRARY", color = Color(0xFF9AA9BE), fontSize = 8.sp)
                                         }
                                     }
                                 }
-                                Text("Sample packs stay stored offline on this device after import.", color = Color(0xFF8796AC), fontSize = 10.sp)
+                                Text("Sample packs stay stored offline on this device after import.", color = Color(0xFF9AA9BE), fontSize = 10.sp)
                             }
                         }
                         "BEATS" -> {
@@ -286,15 +286,15 @@ class MainActivity : ComponentActivity() {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text("BEAT STATION", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                        Text("20 WAV ONE-SHOT PADS • OFFLINE", color = Color(0xFF8796AC), fontSize = 9.sp)
+                                        Text("20 WAV ONE-SHOT PADS • OFFLINE", color = Color(0xFF9AA9BE), fontSize = 9.sp)
                                     }
-                                    Text("LOOPS FROM YOUR INSTALLED LIBRARY", color = Color(0xFF8DE8D1), fontSize = 8.sp)
+                                    Text("LOOPS FROM YOUR INSTALLED LIBRARY", color = Color(0xFF9AA9BE), fontSize = 8.sp)
                                     Button(onClick = {
                                         if (loopLoaded) {
                                             loopPlaying = !loopPlaying
                                             NativeEngine.setLoopPlaying(loopPlaying)
                                         }
-                                    }, enabled = loopLoaded, colors = ButtonDefaults.buttonColors(containerColor = if (loopPlaying) Color(0xFFB66A25) else Color(0xFF176B9B))) {
+                                    }, enabled = loopLoaded, colors = ButtonDefaults.buttonColors(containerColor = if (loopPlaying) Color(0xFFFFA04D) else Color(0xFFFFA04D))) {
                                         Text(if (loopPlaying) "STOP LOOP" else "PLAY LOOP", fontSize = 10.sp)
                                     }
                                 }
@@ -304,7 +304,7 @@ class MainActivity : ComponentActivity() {
                                         onClick = { beatQuantize = !beatQuantize },
                                         label = { Text(if (beatQuantize) "QUANTIZE ON" else "QUANTIZE OFF", fontSize = 9.sp) }
                                     )
-                                    Text("NEXT BEAT • $sequenceBpm BPM", color = Color(0xFF8DE8D1), fontSize = 9.sp)
+                                    Text("NEXT BEAT • $sequenceBpm BPM", color = Color(0xFF9AA9BE), fontSize = 9.sp)
                                 }
                                 Surface(color = Color(0xFF151F30), shape = RoundedCornerShape(12.dp)) {
                                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)) {
@@ -326,7 +326,7 @@ class MainActivity : ComponentActivity() {
                                                     onClick = { if (ready) { if (beatQuantize) NativeEngine.triggerPadQuantized(pad, sequenceBpm) else NativeEngine.triggerPad(pad) } }) {
                                                     Column(Modifier.fillMaxSize().padding(7.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                                         Text("PAD ${(pad + 1).toString().padStart(2, '0')}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                                        Text(if (ready) "READY • TAP" else "EMPTY", color = if (ready) Color(0xFF8DE8D1) else Color(0xFF8796AC), fontSize = 8.sp)
+                                                        Text(if (ready) "READY • TAP" else "EMPTY", color = if (ready) Color(0xFF9AA9BE) else Color(0xFF9AA9BE), fontSize = 8.sp)
                                                     }
                                                 }
                                             }
@@ -335,8 +335,8 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("Selected pad ${selectedPad + 1}", color = Color.White, fontSize = 11.sp)
-                                    Text("BEAT PACKS ARE MANAGED BY GININDA MUSIC", color = Color(0xFF8DE8D1), fontSize = 9.sp)
-                                    Text("Tap a loaded pad to play it", color = Color(0xFF8796AC), fontSize = 9.sp)
+                                    Text("BEAT PACKS ARE MANAGED BY GININDA MUSIC", color = Color(0xFF9AA9BE), fontSize = 9.sp)
+                                    Text("Tap a loaded pad to play it", color = Color(0xFF9AA9BE), fontSize = 9.sp)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     repeat(20) { pad ->
@@ -351,7 +351,7 @@ class MainActivity : ComponentActivity() {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text("16-STEP SEQUENCER", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                        Text("Each step triggers the matching Beat Station pad", color = Color(0xFF8796AC), fontSize = 9.sp)
+                                        Text("Each step triggers the matching Beat Station pad", color = Color(0xFF9AA9BE), fontSize = 9.sp)
                                     }
                                     Button(onClick = {
                                         if (!sequencePlaying) {
@@ -369,7 +369,7 @@ class MainActivity : ComponentActivity() {
                                             sequencerTask = null
                                             sequencePlaying = false
                                         }
-                                    }, colors = ButtonDefaults.buttonColors(containerColor = if (sequencePlaying) Color(0xFFB66A25) else Color(0xFF176B9B))) {
+                                    }, colors = ButtonDefaults.buttonColors(containerColor = if (sequencePlaying) Color(0xFFFFA04D) else Color(0xFFFFA04D))) {
                                         Text(if (sequencePlaying) "STOP" else "PLAY", fontSize = 11.sp)
                                     }
                                 }
@@ -380,7 +380,7 @@ class MainActivity : ComponentActivity() {
                                             sequenceBpm = it.toInt()
                                             sequencePrefs.edit().putInt("bpm", sequenceBpm).apply()
                                         }, valueRange = 60f..180f, steps = 119)
-                                        Text("16 STEPS • 4 BARS OF 16TH-NOTE EVENTS", color = Color(0xFF8796AC), fontSize = 9.sp)
+                                        Text("16 STEPS • 4 BARS OF 16TH-NOTE EVENTS", color = Color(0xFF9AA9BE), fontSize = 9.sp)
                                     }
                                 }
                                 repeat(4) { row ->
@@ -389,7 +389,7 @@ class MainActivity : ComponentActivity() {
                                             val step = row * 4 + column
                                             val enabled = sequenceSteps[step]
                                             Surface(modifier = Modifier.weight(1f).height(70.dp), shape = RoundedCornerShape(12.dp),
-                                                color = if (enabled) Color(0xFF176B9B) else Color(0xFF182337),
+                                                color = if (enabled) Color(0xFFFFA04D) else Color(0xFF182337),
                                                 onClick = {
                                                     sequenceSteps[step] = !sequenceSteps[step]
                                                     sequencePrefs.edit().putString("pattern_1", sequenceSteps.joinToString(",") { if (it) "1" else "0" }).apply()
@@ -400,7 +400,7 @@ class MainActivity : ComponentActivity() {
                                                 }) {
                                                 Column(Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                                     Text("STEP ${step + 1}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                                    Text(if (enabled) "PAD ${step + 1} ON" else "OFF", color = if (enabled) Color(0xFFBDEFE3) else Color(0xFF8796AC), fontSize = 9.sp)
+                                                    Text(if (enabled) "PAD ${step + 1} ON" else "OFF", color = if (enabled) Color(0xFFBDEFE3) else Color(0xFF9AA9BE), fontSize = 9.sp)
                                                 }
                                             }
                                         }
@@ -461,7 +461,7 @@ class MainActivity : ComponentActivity() {
                                         ) { Text("PANIC • ALL NOTES OFF") }
                                     }
                                 }
-                                Text("USB MIDI input is started automatically when the audio engine is ready.", color = Color(0xFF8796AC), fontSize = 10.sp)
+                                Text("USB MIDI input is started automatically when the audio engine is ready.", color = Color(0xFF9AA9BE), fontSize = 10.sp)
                             }
                         }
                     }

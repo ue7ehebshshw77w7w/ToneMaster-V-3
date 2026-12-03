@@ -366,7 +366,7 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
                     }, valueRange = 0f..1.5f, modifier = Modifier.weight(1f))
                 }
             } else {
-                Text("Beat track uses the imported pad level.", color = Color(0xFF8796AC), fontSize = 9.sp)
+                Text("Beat track uses the imported pad level.", color = Color(0xFF9AA9BE), fontSize = 9.sp)
             }
             if (track.isBeat) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -388,15 +388,15 @@ fun NativeStudioPage(context: Context, onStatus: (String) -> Unit) {
                             if (on) events.removeAll { kotlin.math.abs(it.beat - beat) < .001 }
                             else events.add(NativeNoteEvent(beat, .24, 60, 100))
                             update(project.copy(tracks = project.tracks.mapIndexed { i, t -> if (i == selectedTrack) t.copy(events = events.sortedBy { it.beat }) else t }))
-                        }, color = if (on) Color(0xFF176B9B) else Color(0xFF26364D), shape = RoundedCornerShape(6.dp)) {
+                        }, color = if (on) Color(0xFFFFA04D) else Color(0xFF26364D), shape = RoundedCornerShape(6.dp)) {
                             Box(contentAlignment = Alignment.Center) { Text("${step + 1}", color = Color.White, fontSize = 9.sp) }
                         }
                     }
                 }
-                Text("Tap steps to add/remove C4 notes. Track events are stored in beats.", color = Color(0xFF8796AC), fontSize = 9.sp)
+                Text("Tap steps to add/remove C4 notes. Track events are stored in beats.", color = Color(0xFF9AA9BE), fontSize = 9.sp)
             }
         } else {
-            Text("Add an instrument or beat track to start arranging.", color = Color(0xFF8796AC), fontSize = 10.sp)
+            Text("Add an instrument or beat track to start arranging.", color = Color(0xFF9AA9BE), fontSize = 10.sp)
         }
     }
 }

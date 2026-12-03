@@ -84,7 +84,7 @@ fun NativeLibrarySetupPage(
                 }
             }) { Text(if (busy) "INSTALLING…" else "DOWNLOAD TONES AND BEATS") }
             OutlinedButton(enabled = !busy, onClick = onAccount) { Text("SIGN IN / REGISTER") }
-            Text("The first download requires internet and enough free storage. Once verified, ToneMaster can open offline without downloading the packs again.", color = Color(0xFF8796AC), fontSize = 10.sp)
+            Text("The first download requires internet and enough free storage. Once verified, ToneMaster can open offline without downloading the packs again.", color = Color(0xFF9AA9BE), fontSize = 10.sp)
         }
     }
 }
