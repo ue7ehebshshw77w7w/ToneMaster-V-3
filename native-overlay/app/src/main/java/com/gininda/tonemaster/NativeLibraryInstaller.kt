@@ -104,7 +104,7 @@ object NativeLibraryInstaller {
             if (root.exists()) root.deleteRecursively()
             if (!staging.renameTo(root)) throw IllegalStateException("Could not finish saving the library")
             // Encrypt every staged beat WAV before it is published to persistent device storage.
-            val stagedBeatRoot = File(staging, "beats")
+            val stagedBeatRoot = File(root, "beats")
             if (stagedBeatRoot.isDirectory) {
                 stagedBeatRoot.walkTopDown().filter { it.isFile && it.extension.equals("wav", true) }.toList().forEach { wav ->
                     val encrypted = File(wav.parentFile, "${wav.nameWithoutExtension}.tmenc")
