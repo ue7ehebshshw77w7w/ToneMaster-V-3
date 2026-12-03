@@ -34,7 +34,7 @@ object NativeBeatImporter {
         if (!plaintext.isFile) return null
         if (!isWave(plaintext)) { plaintext.delete(); return null }
         val encrypted = File(plaintext.parentFile, "${plaintext.nameWithoutExtension}.tmenc")
-        if (!NativeSecureStorage.encryptFile(plaintext, encrypted)) return null
+        if (!NativeSecureStorage.encryptFile(plaintext, encrypted)) { plaintext.delete(); return null }
         if (!plaintext.delete()) {
             encrypted.delete()
             return null
