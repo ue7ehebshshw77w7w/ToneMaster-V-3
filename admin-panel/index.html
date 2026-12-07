@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ToneMaster Admin · Gininda Music</title>
+<style>
+:root{--bg:#0e1726;--panel:#16233a;--line:#26385a;--text:#e8eefc;--mute:#8fa3c7;--accent:#ff8a1f;--ok:#3ecf8e;--bad:#ff5d6c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:18px;margin:0;flex:1}
+nav{display:flex;gap:4px;padding:8px 20px;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{background:none;border:0;color:var(--mute);padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.on{background:var(--panel);color:var(--text)}
+main{padding:20px;max-width:1100px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+h2{margin:0 0 12px;font-size:17px}
+input,select,textarea{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font:inherit;width:100%}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+button.b{background:var(--accent);color:#1b1000;border:0;border-radius:8px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;margin-top:12px}
+button.s{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer;margin-right:4px}
+button.s.bad{color:var(--bad);border-color:var(--bad)}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:500}
+.pill{padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line)}
+.pill.active,.pill.published{color:var(--ok);border-color:var(--ok)}
+.pill.revoked,.pill.rejected,.pill.expired{color:var(--bad);border-color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat b{display:block;font-size:28px;color:var(--accent)}
+.stat span{color:var(--mute);font-size:13px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--accent);padding:10px 16px;border-radius:8px;max-width:90vw;display:none;z-index:9}
+.key{font:600 20px ui-monospace,Menlo,Consolas,monospace;color:var(--accent);user-select:all}
+.auth{max-width:380px;margin:12vh auto}
+.muted{color:var(--mute)}.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+'use strict';
+const SB_URL = 'https://yowczzxgfgrbteaxbcyt.supabase.co';
+const SB_KEY = 'sb_publishable_NNwlq0Jw1_woF-8-DZM9Yw_XhAJbQyS'; // publishable key: safe in the browser, RLS protects data
+const sb = supabase.createClient(SB_URL, SB_KEY);
+const app = document.getElementById('app');
+let me = null, tab = 'overview';
+
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+}
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 5000); }
+async function run(fn, okMsg) { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message || String(e)); throw e; } }
+function must({ data, error }) { if (error) throw new Error(error.message); return data; }
+const fmt = (d) => d ? new Date(d).toLocaleString() : '';
+async function sha256(file) { const b = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+const safeName = (n) => n.replace(/[^A-Za-z0-9._-]/g, '_');
+function field(label, input) { return h('div', {}, h('label', {}, label), input); }
+function table(cols, rows) {
+  if (!rows.length) return h('p', { class: 'muted' }, 'Nothing here yet.');
+  return h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, cols.map(c => h('th', {}, c)))), h('tbody', {}, rows)));
+}
+const pill = (s) => h('span', { class: 'pill ' + s }, s);
+
+/* ---------- auth ---------- */
+async function showAuth() {
+  const exists = await sb.rpc('admin_exists').then(r => r.data === true).catch(() => true);
+  let mode = 'in';
+  const email = h('input', { type: 'email', autocomplete: 'email', required: true });
+  const pass = h('input', { type: 'password', autocomplete: 'current-password', required: true, minlength: 8 });
+  const name = h('input', { type: 'text', autocomplete: 'name' });
+  const nameRow = field('Display name', name); nameRow.classList.add('hidden');
+  const btn = h('button', { class: 'b', type: 'submit' }, 'Sign in');
+  const swap = h('button', { class: 's', type: 'button', onclick: () => {
+    mode = mode === 'in' ? 'up' : 'in';
+    btn.textContent = mode === 'in' ? 'Sign in' : 'Create account';
+    swap.textContent = mode === 'in' ? 'Create the first admin account' : 'Back to sign in';
+    nameRow.classList.toggle('hidden', mode === 'in');
+  } }, 'Create the first admin account');
+  if (exists) swap.classList.add('hidden');
+  const form = h('form', { class: 'card auth', onsubmit: async (e) => {
+    e.preventDefault();
+    await run(async () => {
+      if (mode === 'up') {
+        must(await sb.auth.signUp({ email: email.value.trim(), password: pass.value, options: { data: { display_name: name.value.trim() } } }));
+        toast('Account created. If email confirmation is on, confirm your email, then sign in.');
+      }
+      must(await sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value }));
+      boot();
+    });
+  } },
+    h('h2', {}, 'ToneMaster Admin'),
+    h('p', { class: 'muted' }, exists ? 'Sign in with your administrator account.' : 'No administrator exists yet. The first account created becomes the administrator.'),
+    field('Email', email), nameRow, field('Password (8+ characters)', pass), btn, ' ', swap);
+  app.replaceChildren(form);
+}
+
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return showAuth();
+  const roles = must(await sb.from('user_roles').select('role').eq('user_id', session.user.id));
+  me = { id: session.user.id, email: session.user.email, admin: roles.some(r => r.role === 'admin') };
+  if (!me.admin) {
+    app.replaceChildren(h('div', { class: 'card auth' }, h('h2', {}, 'Not an administrator'),
+      h('p', { class: 'muted' }, me.email + ' does not have admin access.'),
+      h('button', { class: 'b', onclick: async () => { await sb.auth.signOut(); boot(); } }, 'Sign out')));
+    return;
+  }
+  render();
+}
+
+/* ---------- shell ---------- */
+const TABS = { overview: 'Overview', licences: 'Licences', packs: 'Packs', users: 'Users', releases: 'App releases', settings: 'Settings', activity: 'Activity' };
+async function render() {
+  const body = h('main', {}, h('p', { class: 'muted' }, 'Loading…'));
+  app.replaceChildren(
+    h('header', {}, h('h1', {}, 'ToneMaster Admin · Gininda Music'), h('span', { class: 'muted' }, me.email),
+      h('button', { class: 's', onclick: async () => { await sb.auth.signOut(); boot(); } }, 'Sign out')),
+    h('nav', {}, Object.entries(TABS).map(([k, v]) => h('button', { class: k === tab ? 'on' : '', onclick: () => { tab = k; render(); } }, v))),
+    body);
+  try { body.replaceChildren(...await VIEWS[tab]()); } catch (e) { body.replaceChildren(h('div', { class: 'card' }, 'Could not load: ' + e.message)); }
+}
+const reload = () => render();
+
+/* ---------- views ---------- */
+const VIEWS = {
+  async overview() {
+    const s = must(await sb.rpc('admin_stats'));
+    const labels = { users: 'Users', active_licences: 'Active licences', pending_licences: 'Keys awaiting activation', packs: 'Packs', published_packs: 'Published packs', devices: 'Devices' };
+    return [h('div', { class: 'card' }, h('h2', {}, 'At a glance'),
+      h('div', { class: 'stats' }, Object.entries(labels).map(([k, l]) => h('div', { class: 'stat' }, h('b', {}, s[k] ?? 0), h('span', {}, l)))))];
+  },
+
+  async licences() {
+    const lic = must(await sb.from('licences').select('*').order('created_at', { ascending: false }).limit(200));
+    const prof = must(await sb.from('profiles').select('id,email'));
+    const em = Object.fromEntries(prof.map(p => [p.id, p.email]));
+    const email = h('input', { type: 'email', required: true, placeholder: 'customer@email.com' });
+    const order = h('input', { placeholder: 'Optional' });
+    const ref = h('input', { placeholder: 'WhatsApp payment reference' });
+    const out = h('div', {});
+    const issue = h('form', { class: 'card', onsubmit: async (e) => {
+      e.preventDefault();
+      const r = await run(async () => must(await sb.rpc('admin_issue_licence', { _email: email.value, _order_id: order.value, _payment_ref: ref.value, _notes: '' })));
+      out.replaceChildren(h('p', {}, 'Licence key issued. Send this to the customer:'), h('div', { class: 'key' }, r.activation_key),
+        h('p', { class: 'muted' }, r.linked_user ? 'Linked to their registered account.' : 'No account with that email yet. It will link when they activate.'));
+      email.value = order.value = ref.value = '';
+    } }, h('h2', {}, 'Issue a licence (after payment is confirmed)'),
+      h('div', { class: 'row' }, field('Customer email', email), field('Order ID', order), field('Payment reference', ref)),
+      h('button', { class: 'b', type: 'submit' }, 'Issue key'), out);
+    const rows = lic.map(l => h('tr', {},
+      h('td', { class: 'key', style: 'font-size:14px' }, l.activation_key),
+      h('td', {}, em[l.user_id] || (l.notes || '').match(/\[(.+?)\]/)?.[1] || ''),
+      h('td', {}, pill(l.status)), h('td', {}, l.price_zar != null ? 'R' + l.price_zar : ''),
+      h('td', {}, fmt(l.activated_at)),
+      h('td', {}, l.status === 'revoked'
+        ? h('button', { class: 's', onclick: () => run(async () => { must(await sb.from('licences').update({ status: l.device_id ? 'active' : 'pending', revoked_at: null, revoked_reason: null }).eq('id', l.id)); reload(); }, 'Licence reinstated') }, 'Reinstate')
+        : h('button', { class: 's bad', onclick: () => { if (confirm('Revoke this licence?')) run(async () => { must(await sb.from('licences').update({ status: 'revoked', revoked_at: new Date().toISOString(), revoked_reason: 'Revoked by admin' }).eq('id', l.id)); reload(); }, 'Licence revoked'); } }, 'Revoke'),
+        h('button', { class: 's', onclick: () => run(async () => { must(await sb.from('licence_devices').delete().eq('licence_id', l.id)); reload(); }, 'Devices cleared') }, 'Clear devices'))));
+    return [issue, h('div', { class: 'card' }, h('h2', {}, 'All licences'), table(['Key', 'Customer', 'Status', 'Price', 'Activated', 'Actions'], rows))];
+  },
+
+  async packs() {
+    const packs = must(await sb.from('packs').select('*').order('created_at', { ascending: false }));
+    const kind = h('select', {}, h('option', { value: 'tone' }, 'Tone pack'), h('option', { value: 'beat' }, 'Beat pack'));
+    const name = h('input', { required: true, maxlength: 120 });
+    const ver = h('input', { value: '1.0' });
+    const bpm = h('input', { type: 'number', min: 20, max: 300, placeholder: 'Beat packs only' });
+    const desc = h('input', {});
+    const file = h('input', { type: 'file', accept: '.zip', required: true });
+    const prog = h('p', { class: 'muted' });
+    const up = h('form', { class: 'card', onsubmit: async (e) => {
+      e.preventDefault();
+      const f = file.files[0];
+      if (!f) return;
+      if (f.size > 50 * 1024 * 1024) return toast('ZIP is over the 50 MB limit.');
+      await run(async () => {
+        prog.textContent = 'Uploading…';
+        const id = crypto.randomUUID(), bucket = kind.value + '-packs', path = id + '/' + safeName(f.name);
+        const hash = await sha256(f);
+        must(await sb.storage.from(bucket).upload(path, f, { contentType: 'application/zip' }));
+        const ins = await sb.from('packs').insert({ id, kind: kind.value, name: name.value.trim(), version: ver.value.trim() || '1.0', description: desc.value.trim() || null,
+          bpm: bpm.value ? Number(bpm.value) : null, file_path: path, file_name: f.name, file_size: f.size, sha256: hash, status: 'draft', created_by: me.id });
+        if (ins.error) { await sb.storage.from(bucket).remove([path]); throw new Error(ins.error.message); }
+        prog.textContent = ''; reload();
+      }, 'Pack uploaded as draft. Publish it when ready.');
+    } }, h('h2', {}, 'Upload a pack (ZIP of WAV files, max 50 MB)'),
+      h('div', { class: 'row' }, field('Type', kind), field('Name', name), field('Version', ver), field('BPM', bpm)),
+      field('Description', desc), field('ZIP file', file), h('button', { class: 'b', type: 'submit' }, 'Upload pack'), prog);
+    const rows = packs.map(p => h('tr', {}, h('td', {}, p.name), h('td', {}, p.kind), h('td', {}, p.version), h('td', {}, pill(p.status)),
+      h('td', {}, p.file_size ? (p.file_size / 1048576).toFixed(1) + ' MB' : ''), h('td', {}, fmt(p.created_at)),
+      h('td', {},
+        h('button', { class: 's', onclick: () => run(async () => { must(await sb.from('packs').update({ status: p.status === 'published' ? 'draft' : 'published' }).eq('id', p.id)); reload(); }) }, p.status === 'published' ? 'Unpublish' : 'Publish'),
+        h('button', { class: 's bad', onclick: () => { if (confirm('Delete "' + p.name + '" and its file?')) run(async () => {
+          must(await sb.from('pack_samples').delete().eq('pack_id', p.id));
+          if (p.file_path) await sb.storage.from(p.kind + '-packs').remove([p.file_path]);
+          must(await sb.from('packs').delete().eq('id', p.id)); reload(); }, 'Pack deleted'); } }, 'Delete'))));
+    return [up, h('div', { class: 'card' }, h('h2', {}, 'Packs'), table(['Name', 'Type', 'Version', 'Status', 'Size', 'Added', 'Actions'], rows))];
+  },
+
+  async users() {
+    const prof = must(await sb.from('profiles').select('*').order('created_at', { ascending: false }));
+    const roles = must(await sb.from('user_roles').select('user_id,role'));
+    const admins = new Set(roles.filter(r => r.role === 'admin').map(r => r.user_id));
+    const rows = prof.map(p => h('tr', {}, h('td', {}, p.display_name || ''), h('td', {}, p.email || ''), h('td', {}, admins.has(p.id) ? 'Admin' : 'User'), h('td', {}, fmt(p.created_at)),
+      h('td', {}, p.id === me.id ? h('span', { class: 'muted' }, 'You') : admins.has(p.id)
+        ? h('button', { class: 's bad', onclick: () => { if (confirm('Remove admin access for ' + p.email + '?')) run(async () => { must(await sb.from('user_roles').delete().eq('user_id', p.id).eq('role', 'admin')); reload(); }, 'Admin access removed'); } }, 'Remove admin')
+        : h('button', { class: 's', onclick: () => { if (confirm('Make ' + p.email + ' an administrator?')) run(async () => { must(await sb.from('user_roles').insert({ user_id: p.id, role: 'admin' })); reload(); }, 'Admin access granted'); } }, 'Make admin'))));
+    return [h('div', { class: 'card' }, h('h2', {}, 'Registered users'), table(['Name', 'Email', 'Role', 'Joined', 'Actions'], rows))];
+  },
+
+  async releases() {
+    const rel = must(await sb.from('app_releases').select('*').order('version_code', { ascending: false }));
+    const code = h('input', { type: 'number', min: 1, required: true });
+    const vname = h('input', { required: true, placeholder: '3.0.0' });
+    const notes = h('input', {});
+    const file = h('input', { type: 'file', accept: '.apk', required: true });
+    const f = h('form', { class: 'card', onsubmit: async (e) => {
+      e.preventDefault();
+      const fl = file.files[0]; if (!fl) return;
+      if (fl.size > 50 * 1024 * 1024) return toast('APK is over the 50 MB limit.');
+      await run(async () => {
+        const path = 'v' + code.value + '/' + safeName(fl.name);
+        const hash = await sha256(fl);
+        must(await sb.storage.from('app-releases').upload(path, fl, { contentType: 'application/vnd.android.package-archive' }));
+        const ins = await sb.from('app_releases').insert({ version_code: Number(code.value), version_name: vname.value.trim(), notes: notes.value.trim() || null, file_path: path, file_size: fl.size, sha256: hash, published: false });
+        if (ins.error) { await sb.storage.from('app-releases').remove([path]); throw new Error(ins.error.message); }
+        reload();
+      }, 'Release uploaded as draft.');
+    } }, h('h2', {}, 'Upload an app release (APK, max 50 MB)'),
+      h('div', { class: 'row' }, field('Version code', code), field('Version name', vname)), field('Release notes', notes), field('APK file', file),
+      h('button', { class: 'b', type: 'submit' }, 'Upload release'));
+    const rows = rel.map(r => h('tr', {}, h('td', {}, r.version_name + ' (' + r.version_code + ')'), h('td', {}, pill(r.published ? 'published' : 'draft')), h('td', {}, r.notes || ''), h('td', {}, fmt(r.created_at)),
+      h('td', {}, h('button', { class: 's', onclick: () => run(async () => { must(await sb.from('app_releases').update({ published: !r.published }).eq('id', r.id)); reload(); }) }, r.published ? 'Unpublish' : 'Publish'))));
+    return [f, h('div', { class: 'card' }, h('h2', {}, 'Releases'), table(['Version', 'Status', 'Notes', 'Added', 'Actions'], rows))];
+  },
+
+  async settings() {
+    const cur = Object.fromEntries(must(await sb.from('app_settings').select('key,value')).map(r => [r.key, r.value]));
+    const price = h('input', { type: 'number', min: 0, step: '1', value: cur.licence_price_zar ?? 500 });
+    const maxd = h('input', { type: 'number', min: 1, max: 10, value: cur.max_devices_per_licence ?? 2 });
+    const wa = h('input', { placeholder: '27XXXXXXXXX (international format, no +)', value: cur.support_whatsapp || '' });
+    return [h('form', { class: 'card', onsubmit: async (e) => {
+      e.preventDefault();
+      await run(async () => {
+        must(await sb.from('app_settings').upsert([
+          { key: 'licence_price_zar', value: Number(price.value) },
+          { key: 'max_devices_per_licence', value: Number(maxd.value) },
+          { key: 'support_whatsapp', value: wa.value.trim() }]));
+      }, 'Settings saved');
+    } }, h('h2', {}, 'Store settings'),
+      h('div', { class: 'row' }, field('Lifetime licence price (ZAR)', price), field('Devices per licence', maxd), field('WhatsApp number for purchases', wa)),
+      h('button', { class: 'b', type: 'submit' }, 'Save settings'))];
+  },
+
+  async activity() {
+    const log = must(await sb.from('activity_log').select('*').order('created_at', { ascending: false }).limit(150));
+    const rows = log.map(l => h('tr', {}, h('td', {}, fmt(l.created_at)), h('td', {}, l.action), h('td', {}, l.target || ''), h('td', {}, l.detail ? JSON.stringify(l.detail).slice(0, 80) : '')));
+    return [h('div', { class: 'card' }, h('h2', {}, 'Recent activity'), table(['When', 'Action', 'Target', 'Detail'], rows))];
+  }
+};
+
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') showAuth(); });
+boot().catch(e => { app.textContent = 'Could not start: ' + e.message; });
+</script>
+</body>
+</html>
