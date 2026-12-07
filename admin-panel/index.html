@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ToneMaster Admin · Gininda Music</title>
+<title>ToneMaster Administration · Gininda Music</title>
 <style>
 :root{--bg:#0e1726;--panel:#16233a;--line:#26385a;--text:#e8eefc;--mute:#8fa3c7;--accent:#ff8a1f;--ok:#3ecf8e;--bad:#ff5d6c}
 *{box-sizing:border-box}
@@ -275,5 +275,10 @@ const VIEWS = {
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') showAuth(); });
 boot().catch(e => { app.textContent = 'Could not start: ' + e.message; });
 </script>
+<footer style="max-width:1100px;margin:24px auto 0;padding:18px 20px;border-top:1px solid var(--line);display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--mute)">
+  <span>Gininda Music · ToneMaster Administration</span>
+  <a href="terms.html" style="color:var(--accent)">Terms of Service</a>
+  <a href="privacy.html" style="color:var(--accent)">Privacy Policy</a>
+</footer>
 </body>
 </html>
