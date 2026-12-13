@@ -122,7 +122,7 @@ object NativePackImporter {
                     if (note == null || note !in 0..127) rejected++
                     else {
                         val target = File(stage, "note_$note.wav")
-                        val copied = buffered.copyTo(FileOutputStream(target).buffered())
+                        val copied = FileOutputStream(target).buffered().use { output -> buffered.copyTo(output) }
                         if (copied in 45..MAX_ENTRY_BYTES && isPcm16Wav(target)) {
                             loaded++
                             installedNotes.add(note)
