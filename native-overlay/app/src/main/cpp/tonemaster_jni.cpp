@@ -263,13 +263,40 @@ bool startEngine() {
     std::lock_guard<std::mutex> lock(streamMutex);
     if (stream && stream->getState() == oboe::StreamState::Started) return true;
     callback = std::make_shared<ToneCallback>();
-    oboe::AudioStreamBuilder builder;
-    builder.setDirection(oboe::Direction::Output)->setPerformanceMode(oboe::PerformanceMode::LowLatency)
-        ->setSharingMode(oboe::SharingMode::Shared)->setFormat(oboe::AudioFormat::Float)
-        ->setChannelCount(2)->setSampleRate(48000)->setDataCallback(callback.get());
-    oboe::Result result = builder.openStream(stream);
+
+    // Prefer exclusive low-latency output; fall back to shared when the device
+    // does not grant exclusive access. Let Android choose its native rate so
+    // the stream avoids an unnecessary 48 kHz resampling path.
+    auto openWithMode = [&](oboe::SharingMode mode) {
+        oboe::AudioStreamBuilder builder;
+        builder.setDirection(oboe::Direction::Output)
+            ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+            ->setSharingMode(mode)
+            ->setFormat(oboe::AudioFormat::Float)
+            ->setChannelCount(2)
+            ->setDataCallback(callback.get());
+        return builder.openStream(stream);
+    };
+
+    oboe::Result result = openWithMode(oboe::SharingMode::Exclusive);
+    if (result != oboe::Result::OK || !stream) {
+        if (stream) { stream->close(); stream.reset(); }
+        result = openWithMode(oboe::SharingMode::Shared);
+    }
     if (result != oboe::Result::OK || !stream) return false;
-    return stream->requestStart() == oboe::Result::OK;
+
+    // Keep the output queue close to two hardware bursts to reduce latency
+    // without forcing an unstable one-burst buffer on every Android device.
+    const int32_t burst = stream->getFramesPerBurst();
+    if (burst > 0) stream->setBufferSizeInFrames(burst * 2);
+
+    if (stream->requestStart() != oboe::Result::OK) {
+        stream->close();
+        stream.reset();
+        callback.reset();
+        return false;
+    }
+    return true;
 }
 }
 
