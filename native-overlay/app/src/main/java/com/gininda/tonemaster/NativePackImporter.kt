@@ -90,7 +90,7 @@ object NativePackImporter {
                                 if (!entry.isDirectory && entry.name.endsWith(".wav", true)) {
                                     wavEntries++
                                     if (wavEntries > MAX_WAV_ENTRIES) throw IllegalArgumentException("Pack contains too many WAV files")
-                                    val base = entry.name.substringAfterLast('/').substringAfterLast('\\\\')
+                                    val base = entry.name.substringAfterLast('/').substringAfterLast(92.toChar())
                                     val markerNo = marker.find(base)?.groupValues?.get(1)?.toIntOrNull()
                                         ?: Regex("^(\\d+)").find(base)?.groupValues?.get(1)?.toIntOrNull()
                                     val note = markerNo?.let { if (it in 1..61) it + 23 else it }
